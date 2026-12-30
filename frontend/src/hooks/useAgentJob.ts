@@ -7,7 +7,6 @@ import {
   type CreateJobResponse,
   type GetJobResponse,
   type ProposalData,
-  type ProposalOperation,
   type ApplyProposalResponse,
   type UndoResponse,
 } from "@/lib/api";
@@ -61,6 +60,7 @@ export function useAgentJob({
     if (job && job.proposals && job.proposals.length > 0) {
       // Pick first pending or applying proposal, or the first one
       const pending = job.proposals.find((p) => p.status === "pending" || p.status === "partially_accepted");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveProposal(pending || job.proposals[0]);
     } else {
       setActiveProposal(null);
@@ -208,7 +208,7 @@ export function useAgentJob({
       const message = err instanceof Error ? err.message : "Lỗi khi hủy Job.";
       setError(message);
     }
-  }, [job?.job_id]);
+  }, [job]);
 
   // Submit decisions on individual operations
   const decideOperation = useCallback(
@@ -244,7 +244,7 @@ export function useAgentJob({
         setIsDeciding(false);
       }
     },
-    [job?.job_id]
+    [job]
   );
 
   // Accept all operations in proposal
@@ -279,7 +279,7 @@ export function useAgentJob({
         setIsDeciding(false);
       }
     },
-    [job?.job_id]
+    [job]
   );
 
   // Reject all operations in proposal
@@ -314,7 +314,7 @@ export function useAgentJob({
         setIsDeciding(false);
       }
     },
-    [job?.job_id]
+    [job]
   );
 
   // Apply proposal

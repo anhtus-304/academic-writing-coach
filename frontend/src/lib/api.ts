@@ -19,6 +19,15 @@ export function clearAuthToken() {
   localStorage.removeItem("access_token");
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -43,7 +52,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     } catch {
       errorMessage = errorText || `Error ${response.status}: ${response.statusText}`;
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status);
   }
 
   // Handle 204 No Content
@@ -65,6 +74,43 @@ export interface UserProfile {
   full_name?: string;
   avatar_url?: string;
   credits: number;
+  mvp_usage_count?: number;
+  mvp_usage_limit?: number;
+}
+
+export interface UserProfileFull {
+  id: string;
+  email: string;
+  name?: string;
+  display_name?: string;
+  avatar_url?: string;
+  phone?: string;
+  university?: string;
+  faculty?: string;
+  student_id?: string;
+  bio?: string;
+  credits?: number;
+  credit_balance?: number;
+  mvp_usage_count?: number;
+  mvp_usage_limit?: number;
+  created_at?: string;
+}
+
+export interface UserProfileUpdate {
+  display_name?: string;
+  phone?: string;
+  university?: string;
+  faculty?: string;
+  student_id?: string;
+  bio?: string;
+}
+
+export interface PaginatedAIUseLogs {
+  items: AIUseLogItem[];
+  total: number;
+  page: number;
+  per_page: number;
+  total_pages: number;
 }
 
 export interface ProjectData {
@@ -309,10 +355,6 @@ export const citationApi = {
 };
 
 
-export interface CreditBalanceResponse {
-  balance: number;
-}
-
 export interface AIUseLogItem {
   id: string;
   agent_name: string;
@@ -320,26 +362,40 @@ export interface AIUseLogItem {
   credits_charged: number;
   duration_ms?: number;
   project_id?: string;
-  created_at?: string;
-}
-
-export interface CreditTransactionItem {
-  id: string;
-  type: string;
-  amount: number;
-  balance_after: number;
-  description: string;
+  input_summary?: string | Record<string, unknown> | null;
+  output_summary?: string | Record<string, unknown> | null;
   created_at?: string;
 }
 
 export const creditApi = {
-  getBalance: () => apiFetch<CreditBalanceResponse>("/api/v1/credits/balance"),
   getLogs: (limit = 50, projectId?: string) => {
     const query = new URLSearchParams({ limit: String(limit) });
     if (projectId) query.append("project_id", projectId);
     return apiFetch<AIUseLogItem[]>(`/api/v1/credits/logs?${query.toString()}`);
   },
-  getTransactions: (limit = 20) => apiFetch<CreditTransactionItem[]>(`/api/v1/credits/transactions?limit=${limit}`),
+  getPaginatedLogs: (page = 1, perPage = 20, agentName?: string, projectId?: string) => {
+    const query = new URLSearchParams({
+      page: String(page),
+      per_page: String(perPage),
+    });
+    if (agentName) query.append("agent_name", agentName);
+    if (projectId) query.append("project_id", projectId);
+    return apiFetch<PaginatedAIUseLogs>(`/api/v1/credits/logs?${query.toString()}`);
+  },
+};
+
+export const userApi = {
+  getProfile: () => apiFetch<UserProfileFull>("/api/v1/auth/me/full"),
+  updateProfile: (data: UserProfileUpdate) =>
+    apiFetch<UserProfileFull>("/api/v1/auth/me", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }),
+  deleteAccount: () =>
+    apiFetch<{ message: string }>("/api/v1/auth/me", {
+      method: "DELETE",
+    }),
 };
 
 export interface AskAIRequestPayload {
@@ -642,7 +698,7 @@ export async function apiDownload(path: string, body: unknown, defaultFilename: 
     } catch {
       errorMessage = errorText;
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, res.status);
   }
   const blob = await res.blob();
   const disposition = res.headers.get("Content-Disposition");
@@ -686,12 +742,17 @@ export const documentApi = {
     apiFetch<{ success: boolean; document: DocumentDraftData | null }>(
       `/api/v1/projects/${projectId}/document`
     ),
-  save: (projectId: string, content: string | Record<string, unknown>, wordCount = 0) =>
+  save: (
+    projectId: string,
+    content: string | Record<string, unknown>,
+    wordCount = 0,
+    baseVersion?: number
+  ) =>
     apiFetch<{ success: boolean; document: DocumentDraftData }>(
       `/api/v1/projects/${projectId}/document`,
       {
         method: "PUT",
-        body: JSON.stringify({ content, word_count: wordCount }),
+        body: JSON.stringify({ content, word_count: wordCount, base_version: baseVersion }),
       }
     ),
 };
@@ -735,4 +796,3 @@ export const importApi = {
     );
   },
 };
-

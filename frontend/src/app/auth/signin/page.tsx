@@ -33,15 +33,15 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="bg-gray-50 min-h-screen flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-lg border border-gray-100 p-8">
+    <div className="bg-slate-50 min-h-screen flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 p-8 shadow-none">
         {/* Back to Home Link */}
-        <div className="mb-4">
+        <div className="mb-6">
           <Link
             href="/"
-            className="inline-flex items-center text-xs font-medium text-gray-500 hover:text-purple-600 transition group"
+            className="inline-flex items-center text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors group"
           >
-            <svg className="w-4 h-4 mr-1 text-gray-400 group-hover:text-purple-600 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5 mr-1 text-slate-400 group-hover:text-slate-900 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
             Quay lại trang chủ
@@ -51,8 +51,8 @@ export default function SignInPage() {
         {/* Logo */}
         <div className="flex justify-center mb-6">
           <Link href="/">
-            <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center cursor-pointer hover:bg-purple-200 transition">
-              <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="w-10 h-10 bg-slate-900 rounded-md flex items-center justify-center text-white cursor-pointer hover:bg-slate-800 transition-colors">
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -64,13 +64,13 @@ export default function SignInPage() {
           </Link>
         </div>
 
-        <h1 className="text-2xl font-bold text-center text-gray-900 mb-2">Chào mừng trở lại</h1>
-        <p className="text-sm text-gray-500 text-center mb-6">
-          Đăng nhập vào AI Academic Writing Coach để tiếp tục hoàn thiện luận văn của bạn.
+        <h1 className="text-xl font-bold text-center text-slate-900 mb-2">Đăng nhập tài khoản</h1>
+        <p className="text-xs text-slate-500 text-center mb-6">
+          Truy cập AI Academic Writing Coach để tiếp tục quản lý các dự án nghiên cứu.
         </p>
 
         {error && (
-          <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
+          <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-md">
             {error}
           </div>
         )}
@@ -79,9 +79,9 @@ export default function SignInPage() {
         <button
           type="button"
           onClick={handleGoogleLogin}
-          className="w-full flex items-center justify-center space-x-2 border border-gray-300 rounded-lg py-2.5 px-4 hover:bg-gray-50 transition mb-4 shadow-sm"
+          className="w-full flex items-center justify-center space-x-2 border border-slate-200 rounded-md py-2.5 px-4 hover:bg-slate-50 transition-colors mb-3 text-xs font-medium text-slate-700 shadow-none"
         >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <svg className="w-4 h-4" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
               fill="#4285F4"
@@ -99,7 +99,7 @@ export default function SignInPage() {
               fill="#EA4335"
             />
           </svg>
-          <span className="text-sm font-medium text-gray-700">Đăng nhập bằng Google</span>
+          <span>Đăng nhập bằng Google</span>
         </button>
 
         {/* Dev Quick Login Button */}
@@ -107,52 +107,51 @@ export default function SignInPage() {
           type="button"
           onClick={() => handleDevLogin()}
           disabled={loading}
-          className="w-full flex items-center justify-center space-x-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg py-2.5 px-4 transition mb-6 text-sm font-medium"
+          className="w-full flex items-center justify-center space-x-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-md py-2 px-4 transition-colors mb-4 text-xs font-medium"
         >
-          <span>⚡</span>
-          <span>{loading ? "Đang đăng nhập..." : "Đăng nhập nhanh (Chế độ Thử nghiệm)"}</span>
+          <span>{loading ? "Đang đăng nhập..." : "Đăng nhập nhanh thử nghiệm (Dev)"}</span>
         </button>
 
-        <div className="relative flex items-center py-2 mb-6">
-          <div className="flex-grow border-t border-gray-200"></div>
-          <span className="flex-shrink-0 mx-4 text-gray-400 text-xs uppercase">Hoặc Email</span>
-          <div className="flex-grow border-t border-gray-200"></div>
+        <div className="relative flex items-center py-2 mb-4">
+          <div className="flex-grow border-t border-slate-200"></div>
+          <span className="flex-shrink-0 mx-3 text-slate-400 text-[11px] uppercase tracking-wider">Hoặc Email</span>
+          <div className="flex-grow border-t border-slate-200"></div>
         </div>
 
         {/* Form đăng nhập */}
-        <form className="space-y-4" onSubmit={handleDevLogin}>
+        <form className="space-y-3" onSubmit={handleDevLogin}>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Tên hiển thị</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Tên hiển thị</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 text-gray-900"
+              className="w-full border border-slate-200 rounded-md px-3 py-2 text-xs outline-none focus:border-slate-900 text-slate-900 transition-colors"
               required
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email sinh viên / nghiên cứu</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Email sinh viên / nghiên cứu</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 text-gray-900"
+              className="w-full border border-slate-200 rounded-md px-3 py-2 text-xs outline-none focus:border-slate-900 text-slate-900 transition-colors"
               required
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-purple-600 text-white rounded-lg py-2.5 text-sm font-medium hover:bg-purple-700 transition block text-center shadow-sm"
+            className="w-full bg-slate-900 text-white rounded-md py-2.5 text-xs font-medium hover:bg-slate-800 transition-colors block text-center shadow-none mt-2"
           >
-            {loading ? "Đang xử lý..." : "Vào trang quản lý"}
+            {loading ? "Đang xử lý..." : "Vào Bảng Điều Khiển"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-gray-600 mt-6">
+        <p className="text-center text-xs text-slate-500 mt-6">
           Chưa có tài khoản?{" "}
-          <Link href="/auth/signup" className="text-purple-600 font-medium hover:underline">
+          <Link href="/auth/signup" className="text-slate-900 font-semibold hover:underline">
             Đăng ký ngay
           </Link>
         </p>

@@ -15,3 +15,14 @@ doc/
 _test_e2e.db
 .env.example
 .pytest_cache/
+plan/
+global-roles/
+.antigravityignore
+.clineignore
+docs/
+AGENTS.md
+project-context.md
+CLAUDE.md
+.ai-agents/
+.claude/
+CV/

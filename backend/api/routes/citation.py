@@ -24,7 +24,7 @@ try:
     )
     from backend.services.ai_use_logger import ai_use_logger
     from backend.services.citation_formatter import CitationFormatterService
-    from backend.services.credit_service import deduct_credits
+    from backend.services.mvp_quota_service import consume_mvp_quota, quota_exhausted
     from backend.services import project_service
     from backend.agents.citation_agent import citation_agent
 except ImportError:
@@ -47,13 +47,13 @@ except ImportError:
     )
     from services.ai_use_logger import ai_use_logger
     from services.citation_formatter import CitationFormatterService
-    from services.credit_service import deduct_credits
+    from services.mvp_quota_service import consume_mvp_quota, quota_exhausted
     import services.project_service as project_service
     from agents.citation_agent import citation_agent
 
 router = APIRouter(tags=["citation"])
 
-CITATION_CHECK_COST = 2
+CITATION_QUOTA_COST = 1
 
 
 def _resolve_style(*candidates: Any) -> CitationStyle:
@@ -144,18 +144,10 @@ async def check_citations_route(
             detail="Project not found",
         )
 
-    # 1. Deduct 2 Credits
-    deducted = await deduct_credits(
-        db,
-        current_user,
-        CITATION_CHECK_COST,
-        "Kiểm tra trích dẫn toàn bài (Citation Agent)",
-    )
-    if not deducted:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="Số dư không đủ để kiểm tra trích dẫn toàn bài (Cần 2 Credits).",
-        )
+    # 1. Reserve 1 MVP quota unit
+    reserved = await consume_mvp_quota(db, current_user, CITATION_QUOTA_COST)
+    if not reserved:
+        raise quota_exhausted()
 
     # 2. Get Selected Papers of project with CachedPaper for cross-referencing
     #    (``paper_ids`` optionally narrows the reference catalog to a subset).
@@ -186,7 +178,7 @@ async def check_citations_route(
                 "invalid_citations": len(agent_res.invalid_citations),
                 "uncited_papers": len(agent_res.uncited_papers),
             },
-            credits_charged=CITATION_CHECK_COST,
+            credits_charged=0,
             db=db,
         )
     except Exception:

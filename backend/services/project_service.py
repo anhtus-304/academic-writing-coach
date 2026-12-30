@@ -3,9 +3,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 try:
     from backend.models.project import Project
     from backend.schemas.project_schemas import ProjectCreate, ProjectUpdate
+    from backend.services.mvp_quota_service import quota_exhausted
 except ImportError:
     from models.project import Project
     from schemas.project_schemas import ProjectCreate, ProjectUpdate
+    from services.mvp_quota_service import quota_exhausted
 
 import uuid
 
@@ -103,13 +105,13 @@ async def generate_project_outline(
         from backend.models.outline import Outline
         from backend.models.user import User
         from backend.agents.outline_agent import outline_agent
-        from backend.services.credit_service import deduct_credits
+        from backend.services.mvp_quota_service import consume_mvp_quota
         from backend.services.ai_use_logger import ai_use_logger
     except ImportError:
         from models.outline import Outline
         from models.user import User
         from agents.outline_agent import outline_agent
-        from services.credit_service import deduct_credits
+        from services.mvp_quota_service import consume_mvp_quota
         from services.ai_use_logger import ai_use_logger
 
     project = await get_project(db, project_id, user_id)
@@ -121,17 +123,9 @@ async def generate_project_outline(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    credit_deducted = await deduct_credits(
-        db=db,
-        user=user,
-        amount=2,
-        description=f"Sinh dàn ý AI cho dự án: {project.topic}",
-    )
-    if not credit_deducted:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="Số dư không đủ để tạo dàn ý (Cần 2 Credits). Vui lòng nạp thêm credit."
-        )
+    quota_reserved = await consume_mvp_quota(db=db, user=user, units=1)
+    if not quota_reserved:
+        raise quota_exhausted()
 
     academic_outline = await outline_agent.generate_outline(
         topic=project.topic,
@@ -189,7 +183,7 @@ async def generate_project_outline(
             project_id=project_id,
             input_summary={"topic": project.topic, "template_id": template_id},
             output_summary={"chapters_count": len(academic_outline.chapters or [])},
-            credits_charged=2,
+            credits_charged=0,
             db=db,
         )
     except Exception as exc:
@@ -265,7 +259,8 @@ async def save_project_document(
     user_id: str,
     content: any,
     chapter_ref: str | None = None,
-    word_count: int = 0
+    word_count: int = 0,
+    base_version: int | None = None,
 ):
     try:
         from backend.models.draft_document import DraftDocument
@@ -282,6 +277,11 @@ async def save_project_document(
     )
     doc = result.scalar_one_or_none()
     now = datetime.now(timezone.utc)
+
+    if doc and base_version is not None and (doc.version or 1) != base_version:
+        raise ValueError(
+            f"Document revision conflict: expected {base_version}, current {(doc.version or 1)}"
+        )
 
     if not doc:
         doc = DraftDocument(
@@ -305,4 +305,4 @@ async def save_project_document(
 
     await db.commit()
     await db.refresh(doc)
-    return doc
+    return doc

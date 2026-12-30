@@ -79,23 +79,23 @@ export function DiffViewer({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-xs",
+        "rounded-md border border-slate-200 bg-white overflow-hidden",
         className
       )}
     >
       {/* Header */}
-      <div className="bg-linear-to-r from-purple-50/70 to-indigo-50/50 p-4 border-b border-gray-200">
+      <div className="bg-slate-50 p-4 border-b border-slate-200">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-600 text-white shadow-2xs">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-white">
               <GitPullRequest className="h-4 w-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-xs font-bold text-gray-900">
+                <h3 className="text-xs font-bold text-slate-900">
                   Đề xuất thay đổi (Diff Proposal)
                 </h3>
-                <span className="inline-flex items-center gap-1 rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-purple-700 border border-purple-200">
+                <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800 border border-slate-200">
                   <TargetIcon className="h-3 w-3" />
                   {getTargetLabel().label}
                 </span>
@@ -112,17 +112,17 @@ export function DiffViewer({
           {/* Quick stats pills */}
           <div className="flex items-center gap-1 text-[11px]">
             {acceptedCount > 0 && (
-              <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-semibold">
+              <span className="rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 font-semibold">
                 +{acceptedCount} chấp nhận
               </span>
             )}
             {pendingCount > 0 && (
-              <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-semibold">
+              <span className="rounded-md bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 font-semibold">
                 {pendingCount} chờ duyệt
               </span>
             )}
             {rejectedCount > 0 && (
-              <span className="rounded-full bg-gray-100 text-gray-600 px-2 py-0.5 font-semibold">
+              <span className="rounded-md bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 font-semibold">
                 {rejectedCount} bỏ qua
               </span>
             )}
@@ -189,7 +189,7 @@ export function DiffViewer({
 
         {/* Bulk Action Controls */}
         {!isApplied && !isConflict && operations.length > 0 && (
-          <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-purple-100">
+          <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-200">
             <span className="text-[11px] text-muted-foreground">
               Thao tác nhanh:
             </span>
@@ -201,7 +201,7 @@ export function DiffViewer({
                   await onApply(proposal.proposal_id);
                 }}
                 disabled={isDeciding || isApplying}
-                className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100/70 px-2.5 py-1 rounded-md transition disabled:opacity-50"
+                className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100/70 px-2.5 py-1 rounded-md transition disabled:opacity-50 border border-emerald-200"
               >
                 {isApplying ? (
                   <div className="h-3 w-3 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
@@ -214,7 +214,7 @@ export function DiffViewer({
                 type="button"
                 onClick={() => onRejectAll(proposal.proposal_id)}
                 disabled={isDeciding || isApplying}
-                className="text-[11px] font-semibold text-gray-600 hover:text-gray-800 flex items-center gap-1 bg-gray-100 hover:bg-gray-200/80 px-2 py-1 rounded-md transition disabled:opacity-50"
+                className="text-[11px] font-semibold text-slate-700 hover:text-slate-900 flex items-center gap-1 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-md transition disabled:opacity-50 border border-slate-200"
               >
                 <X className="h-3 w-3" />
                 <span>Bỏ qua tất cả</span>
@@ -240,16 +240,16 @@ export function DiffViewer({
               <div
                 key={op.operation_id}
                 className={cn(
-                  "rounded-xl border transition-all duration-200 overflow-hidden",
+                  "rounded-md border transition-all duration-150 overflow-hidden",
                   isOpAccepted && "border-emerald-300 bg-emerald-50/20",
-                  isOpRejected && "border-gray-200 bg-gray-50/50 opacity-60",
-                  isOpPending && "border-gray-200 bg-white shadow-2xs hover:border-purple-200"
+                  isOpRejected && "border-slate-200 bg-slate-50/50 opacity-60",
+                  isOpPending && "border-slate-200 bg-white hover:border-slate-300"
                 )}
               >
                 {/* Op Card Header */}
-                <div className="flex items-center justify-between p-2.5 bg-gray-50/80 border-b border-gray-100 text-xs">
+                <div className="flex items-center justify-between p-2.5 bg-slate-50 border-b border-slate-100 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-purple-100 text-purple-800 text-[10px] font-bold">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-slate-800 text-[10px] font-bold">
                       #{index + 1}
                     </span>
                     <span
@@ -258,7 +258,7 @@ export function DiffViewer({
                         op.type === "insert" && "bg-emerald-100 text-emerald-800",
                         op.type === "replace" && "bg-blue-100 text-blue-800",
                         op.type === "delete" && "bg-red-100 text-red-800",
-                        op.type === "outline_patch" && "bg-purple-100 text-purple-800"
+                        op.type === "outline_patch" && "bg-slate-200 text-slate-800"
                       )}
                     >
                       {op.type === "insert"
@@ -296,7 +296,7 @@ export function DiffViewer({
                             }}
                             disabled={isDeciding || isApplying}
                             title="Áp dụng ngay riêng đoạn này vào văn bản"
-                            className="h-6 px-2 text-[11px] bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md gap-1 shadow-2xs"
+                            className="h-6 px-2 text-[11px] bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-md gap-1"
                           >
                             <Sparkles className="h-3 w-3" />
                             <span>Áp dụng ngay</span>
@@ -346,7 +346,7 @@ export function DiffViewer({
                             type="button"
                             onClick={() => onAcceptOperation(proposal.proposal_id, op.operation_id)}
                             disabled={isDeciding || isApplying}
-                            className="text-[10px] text-purple-600 hover:text-purple-800 underline ml-1"
+                            className="text-[10px] text-slate-700 hover:text-slate-900 underline ml-1"
                           >
                             Chọn lại
                           </button>
@@ -366,7 +366,7 @@ export function DiffViewer({
                 <div className="p-3 text-xs space-y-2">
                   {/* Before (Deleted/Replaced) */}
                   {op.before && (
-                    <div className="rounded-lg bg-red-50/70 p-2.5 border-l-2 border-red-500 text-red-950 font-sans">
+                    <div className="rounded-md bg-red-50/70 p-2.5 border-l-2 border-red-500 text-red-950 font-sans">
                       <div className="text-[10px] font-bold text-red-700 mb-1 flex items-center gap-1">
                         <span>— Nội dung gốc (Bị xóa / Thay thế)</span>
                       </div>
@@ -378,7 +378,7 @@ export function DiffViewer({
 
                   {/* After (Added/Composed) */}
                   {op.after && (
-                    <div className="rounded-lg bg-emerald-50/70 p-2.5 border-l-2 border-emerald-500 text-emerald-950 font-sans">
+                    <div className="rounded-md bg-emerald-50/70 p-2.5 border-l-2 border-emerald-500 text-emerald-950 font-sans">
                       <div className="text-[10px] font-bold text-emerald-700 mb-1 flex items-center gap-1">
                         <span>+ Nội dung mới đề xuất (Sẽ thêm vào)</span>
                       </div>
@@ -397,7 +397,7 @@ export function DiffViewer({
                       {op.source_refs.map((ref, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-1 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200/60"
+                          className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-800 border border-slate-200"
                         >
                           <BookOpen className="h-2.5 w-2.5" />
                           {ref}
@@ -413,7 +413,7 @@ export function DiffViewer({
       </div>
 
       {/* Footer / Apply Controls */}
-      <div className="p-4 bg-gray-50/80 border-t border-gray-200">
+      <div className="p-4 bg-slate-50 border-t border-slate-200">
         {!isApplied ? (
           <div className="space-y-2">
             <Button
@@ -421,10 +421,10 @@ export function DiffViewer({
               onClick={() => onApply(proposal.proposal_id)}
               disabled={isApplying || isConflict || (acceptedCount === 0 && operations.length > 0)}
               className={cn(
-                "w-full text-white font-semibold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition",
+                "w-full text-white font-semibold py-2.5 rounded-md text-xs flex items-center justify-center gap-2 transition",
                 acceptedCount > 0
-                  ? "bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-700 shadow-md ring-2 ring-purple-300 ring-offset-1"
-                  : "bg-purple-600 hover:bg-purple-700 disabled:opacity-50"
+                  ? "bg-slate-900 hover:bg-slate-800"
+                  : "bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
               )}
             >
               {isApplying ? (

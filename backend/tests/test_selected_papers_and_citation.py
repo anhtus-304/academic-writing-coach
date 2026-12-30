@@ -99,9 +99,9 @@ def test_citation_check_deducts_credit(client, auth_setup):
     headers = auth_setup["headers"]
     project_id = auth_setup["project_id"]
 
-    # Initial balance check
-    r_bal = client.get("/api/v1/credits/balance", headers=headers)
-    init_balance = r_bal.json()["balance"]
+    # Initial quota usage check
+    r_me = client.get("/api/v1/auth/me", headers=headers)
+    init_usage = r_me.json()["mvp_usage_count"]
 
     # Content with an uncited external claim: "chiếm 85% tổng số sinh viên"
     draft_content = "<p>Theo các thống kê gần đây, việc áp dụng AI chiếm 85% tổng số sinh viên tham gia khảo sát trực tuyến.</p>"
@@ -112,10 +112,10 @@ def test_citation_check_deducts_credit(client, auth_setup):
     )
     assert r_check.status_code == 200, r_check.text
     res_data = r_check.json()
-    assert res_data["credits_charged"] == 2
+    assert res_data["credits_charged"] == 0
     assert res_data["total_issues"] >= 1
     assert len(res_data["missing_claims"]) >= 1
 
-    # Verify balance reduced by 2
-    r_bal2 = client.get("/api/v1/credits/balance", headers=headers)
-    assert r_bal2.json()["balance"] == init_balance - 2
+    # Verify beta quota incremented by 1
+    r_me2 = client.get("/api/v1/auth/me", headers=headers)
+    assert r_me2.json()["mvp_usage_count"] == init_usage + 1

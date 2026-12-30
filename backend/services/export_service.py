@@ -74,6 +74,10 @@ def export_to_docx(topic: str, html_content: str) -> io.BytesIO:
     # Chuẩn bị HTML sạch để nạp vào htmldocx
     soup = BeautifulSoup(html_content or "", "html.parser")
 
+    # Loại bỏ các phần tử giao diện header/footer của trang A4 nếu có
+    for el in soup.find_all(["header", "footer"], class_=re.compile(r"a4-page-(header|footer)")):
+        el.decompose()
+
     # Xử lý các thẻ citation-entry để thụt lề treo (hanging indent) nếu cần
     for p in soup.find_all("p", class_="citation-entry"):
         p["style"] = "margin-left: 20px; text-indent: -20px;"
@@ -96,6 +100,10 @@ def export_to_markdown(topic: str, html_content: str) -> str:
     Chuyển đổi nội dung HTML sang định dạng Markdown chuẩn GitHub Flavored Markdown (GFM).
     """
     soup = BeautifulSoup(html_content or "", "html.parser")
+
+    # Loại bỏ các phần tử giao diện header/footer của trang A4 nếu có
+    for el in soup.find_all(["header", "footer"], class_=re.compile(r"a4-page-(header|footer)")):
+        el.decompose()
 
     lines = []
     if topic:

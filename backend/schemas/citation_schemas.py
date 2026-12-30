@@ -112,7 +112,7 @@ class CitationCheckResponse(BaseModel):
     citation_warnings: List[str] = Field(default_factory=list)
     uncited_papers: List[UncitedPaperItem] = Field(default_factory=list)
     verified_count: int = 0
-    credits_charged: int = 2
+    credits_charged: int = 0
 
     # --- Compact contract required by the week-3 task ---
     missing: List[MissingCitationSnippet] = Field(

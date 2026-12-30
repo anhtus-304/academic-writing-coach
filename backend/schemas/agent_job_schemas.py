@@ -74,6 +74,8 @@ class CreateJobRequest(BaseModel):
 
     # Optional context overrides
     target_section: Optional[str] = None
+    target_section_id: Optional[str] = None
+    semantic_context: Optional[Dict[str, Any]] = None
     requested_action: Optional[str] = None
     language: Optional[str] = "vi"
     citation_style: Optional[str] = None
@@ -92,6 +94,7 @@ class CreateJobResponse(BaseModel):
     estimated_credits: int = 0
     plan: Optional[List[StagePlanItem]] = None
     result: Optional[Dict[str, Any]] = None  # Populated for ask mode (inline result)
+    diff_preview: Optional[Dict[str, Any]] = None  # Preview for chat diff view (Stage 1)
     error: Optional[str] = None
 
 
@@ -110,6 +113,7 @@ class GetJobResponse(BaseModel):
     estimated_credits: int = 0
     actual_credits: int = 0
     result: Optional[Dict[str, Any]] = None
+    diff_preview: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     created_at: Optional[str] = None
     started_at: Optional[str] = None

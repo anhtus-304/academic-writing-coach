@@ -23,50 +23,63 @@ import {
   ChevronDown,
   LayoutTemplate,
   FileText,
-  BookOpen,
-  Maximize2,
+  SeparatorHorizontal,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type EditorToolbarProps = {
   editor: Editor | null;
   onInsertToc?: () => void;
-  isA4Mode?: boolean;
-  onToggleA4Mode?: () => void;
+  pageInfo?: { current: number; total: number };
 };
 
 const FONT_FAMILIES = [
-  { label: "Times New Roman (Chuẩn VN)", value: "Times New Roman, serif" },
+  { label: "Times New Roman", value: "Times New Roman, serif" },
   { label: "Arial", value: "Arial, sans-serif" },
   { label: "Roboto", value: "Roboto, sans-serif" },
 ];
 
 const FONT_SIZES = [
-  { label: "11pt (Chú thích / Bảng)", value: "11pt" },
-  { label: "12pt (Tham khảo)", value: "12pt" },
-  { label: "13pt (Chuẩn Luận Văn VN)", value: "13pt" },
-  { label: "14pt (Mục Cấp 2)", value: "14pt" },
-  { label: "16pt (Chương / H1)", value: "16pt" },
-  { label: "18pt (Tên Đề Tài)", value: "18pt" },
+  { label: "11pt", value: "11pt" },
+  { label: "12pt", value: "12pt" },
+  { label: "13pt", value: "13pt" },
+  { label: "14pt", value: "14pt" },
+  { label: "16pt", value: "16pt" },
+  { label: "18pt", value: "18pt" },
   { label: "20pt", value: "20pt" },
 ];
 
 export function EditorToolbar({
   editor,
   onInsertToc,
-  isA4Mode,
-  onToggleA4Mode,
+  pageInfo,
 }: EditorToolbarProps) {
   const [isTableMenuOpen, setIsTableMenuOpen] = useState(false);
+  const [isHeaderFooterModalOpen, setIsHeaderFooterModalOpen] = useState(false);
+  const [headerLeftInput, setHeaderLeftInput] = useState("");
+  const [headerRightInput, setHeaderRightInput] = useState("");
+  const [footerLeftInput, setFooterLeftInput] = useState("");
+  const [footerRightInput, setFooterRightInput] = useState("");
 
   if (!editor) {
     return (
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-gray-50/50 px-3 py-2">
-        <div className="h-7 w-24 animate-pulse rounded bg-gray-200" />
-        <div className="h-7 w-16 animate-pulse rounded bg-gray-200" />
-        <div className="h-7 w-7 animate-pulse rounded bg-gray-200" />
+      <div
+        data-no-print="true"
+        className="tiptap-toolbar no-print flex flex-nowrap items-center gap-1.5 border-b border-border bg-gray-50/50 px-3 py-2 overflow-x-auto"
+      >
+        <div className="h-7 w-24 animate-pulse rounded bg-gray-200 shrink-0" />
+        <div className="h-7 w-16 animate-pulse rounded bg-gray-200 shrink-0" />
+        <div className="h-7 w-7 animate-pulse rounded bg-gray-200 shrink-0" />
       </div>
     );
   }
@@ -75,8 +88,8 @@ export function EditorToolbar({
 
   const buttonClass = (active: boolean) =>
     cn(
-      "h-7 w-7 p-0 rounded hover:bg-gray-200 text-gray-700 transition",
-      active && "bg-purple-100 text-purple-800 font-bold hover:bg-purple-200"
+      "h-7 w-7 p-0 rounded-md hover:bg-slate-100 text-slate-700 transition",
+      active && "bg-slate-900 text-white font-semibold hover:bg-slate-800"
     );
 
   const handleFontFamilyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -93,35 +106,42 @@ export function EditorToolbar({
     }
   };
 
-  const handleInsertHeader = () => {
-    editor
-      .chain()
-      .focus()
-      .insertContent(
-        `<div class="academic-header"><span>[TIÊU ĐỀ ĐẦU TRANG: TÊN ĐỀ TÀI / CHƯƠNG]</span><span>HỌC KỲ / NĂM HỌC</span></div><p></p>`
-      )
-      .run();
+  const openHeaderFooterModal = () => {
+    const docAttrs = (editor.state.doc.attrs || {}) as {
+      headerLeft?: string;
+      headerRight?: string;
+      footerLeft?: string;
+      footerRight?: string;
+    };
+    setHeaderLeftInput(docAttrs.headerLeft || "");
+    setHeaderRightInput(docAttrs.headerRight || "Academic Writing Coach");
+    setFooterLeftInput(docAttrs.footerLeft || "Bản thảo nghiên cứu");
+    setFooterRightInput(docAttrs.footerRight || "");
+    setIsHeaderFooterModalOpen(true);
   };
 
-  const handleInsertFooter = () => {
-    editor
-      .chain()
-      .focus()
-      .insertContent(
-        `<p></p><div class="academic-footer"><span>[TIÊU ĐỀ CHÂN TRANG: HỌ TÊN TÁC GIẢ]</span><span>TRANG 1</span></div><p></p>`
-      )
-      .run();
+  const handleSaveHeaderFooter = () => {
+    const tr = editor.state.tr;
+    tr.setDocAttribute("headerLeft", headerLeftInput);
+    tr.setDocAttribute("headerRight", headerRightInput);
+    tr.setDocAttribute("footerLeft", footerLeftInput);
+    tr.setDocAttribute("footerRight", footerRightInput);
+    editor.view.dispatch(tr);
+    setIsHeaderFooterModalOpen(false);
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-gray-200 bg-gray-50/80 px-3 py-1.5 text-xs select-none">
+    <div
+      data-no-print="true"
+      className="tiptap-toolbar no-print flex flex-nowrap items-center gap-1 border-b border-slate-200 bg-white px-3 py-1.5 text-xs select-none overflow-x-auto [&>*]:shrink-0"
+    >
       {/* 1. Nhóm Font chữ học thuật */}
       <div className="flex items-center gap-1 mr-1">
         <select
           aria-label="Chọn font chữ"
           onChange={handleFontFamilyChange}
           defaultValue="Times New Roman, serif"
-          className="h-7 bg-white border border-gray-200 rounded px-2 text-xs font-medium text-gray-800 outline-none focus:border-purple-500 hover:border-gray-300 transition"
+          className="h-7 bg-white border border-slate-200 rounded-md px-2 text-xs font-medium text-slate-800 outline-none focus:border-slate-900 hover:border-slate-300 transition"
         >
           {FONT_FAMILIES.map((f) => (
             <option key={f.value} value={f.value}>
@@ -135,7 +155,7 @@ export function EditorToolbar({
           aria-label="Chọn kích thước chữ"
           onChange={handleFontSizeChange}
           defaultValue="13pt"
-          className="h-7 bg-white border border-gray-200 rounded px-2 text-xs font-medium text-gray-800 outline-none focus:border-purple-500 hover:border-gray-300 transition"
+          className="h-7 bg-white border border-slate-200 rounded-md px-2 text-xs font-medium text-slate-800 outline-none focus:border-slate-900 hover:border-slate-300 transition"
         >
           {FONT_SIZES.map((s) => (
             <option key={s.value} value={s.value}>
@@ -145,7 +165,7 @@ export function EditorToolbar({
         </select>
       </div>
 
-      <div className="mx-1 h-4 w-px bg-gray-200" />
+      <div className="mx-1 h-4 w-px bg-slate-200" />
 
       {/* 3. Nhóm Định dạng chữ: Bold, Italic, Underline */}
       <div className="flex items-center gap-0.5">
@@ -331,16 +351,16 @@ export function EditorToolbar({
 
         {/* Dropdown menu thao tác bảng */}
         {isTableMenuOpen && isTableActive && (
-          <div className="absolute top-full left-0 mt-1 z-50 bg-white border border-gray-200 rounded-lg shadow-lg p-1.5 w-44 space-y-0.5 text-xs text-gray-700">
+          <div className="absolute top-full left-0 mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-sm p-1.5 w-44 space-y-0.5 text-xs text-slate-700">
             <button
               type="button"
               onClick={() => {
                 editor.chain().focus().addRowBefore().run();
                 setIsTableMenuOpen(false);
               }}
-              className="w-full text-left px-2 py-1 hover:bg-purple-50 rounded flex items-center gap-1.5"
+              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-1.5"
             >
-              <Plus className="h-3 w-3 text-purple-600" /> Thêm hàng trên
+              <Plus className="h-3 w-3 text-slate-900" /> Thêm hàng trên
             </button>
             <button
               type="button"
@@ -348,20 +368,20 @@ export function EditorToolbar({
                 editor.chain().focus().addRowAfter().run();
                 setIsTableMenuOpen(false);
               }}
-              className="w-full text-left px-2 py-1 hover:bg-purple-50 rounded flex items-center gap-1.5"
+              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-1.5"
             >
-              <Plus className="h-3 w-3 text-purple-600" /> Thêm hàng dưới
+              <Plus className="h-3 w-3 text-slate-900" /> Thêm hàng dưới
             </button>
-            <div className="h-px bg-gray-100 my-1" />
+            <div className="h-px bg-slate-100 my-1" />
             <button
               type="button"
               onClick={() => {
                 editor.chain().focus().addColumnBefore().run();
                 setIsTableMenuOpen(false);
               }}
-              className="w-full text-left px-2 py-1 hover:bg-purple-50 rounded flex items-center gap-1.5"
+              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-1.5"
             >
-              <Plus className="h-3 w-3 text-purple-600" /> Thêm cột trái
+              <Plus className="h-3 w-3 text-slate-900" /> Thêm cột trái
             </button>
             <button
               type="button"
@@ -369,9 +389,9 @@ export function EditorToolbar({
                 editor.chain().focus().addColumnAfter().run();
                 setIsTableMenuOpen(false);
               }}
-              className="w-full text-left px-2 py-1 hover:bg-purple-50 rounded flex items-center gap-1.5"
+              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-1.5"
             >
-              <Plus className="h-3 w-3 text-purple-600" /> Thêm cột phải
+              <Plus className="h-3 w-3 text-slate-900" /> Thêm cột phải
             </button>
             <div className="h-px bg-gray-100 my-1" />
             <button
@@ -410,17 +430,17 @@ export function EditorToolbar({
 
       <div className="mx-1 h-4 w-px bg-gray-200" />
 
-      {/* 8. Nhóm Header & Footer Học Thuật */}
+      {/* 8. Nhóm Header & Footer Học Thuật + Ngắt trang */}
       <div className="flex items-center gap-0.5">
         <Button
           type="button"
           variant="ghost"
           size="sm"
           className="h-7 px-2 text-[11px] font-medium text-gray-700 hover:bg-gray-200 flex items-center gap-1"
-          onClick={handleInsertHeader}
-          title="Chèn khung Tiêu đề Đầu trang (Header)"
+          onClick={openHeaderFooterModal}
+          title="Chỉnh sửa Tiêu đề Đầu trang (Header)"
         >
-          <LayoutTemplate className="h-3.5 w-3.5 text-purple-600" />
+          <LayoutTemplate className="h-3.5 w-3.5 text-slate-700" />
           <span>Đầu trang</span>
         </Button>
 
@@ -428,16 +448,28 @@ export function EditorToolbar({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-[11px] font-medium text-gray-700 hover:bg-gray-200 flex items-center gap-1"
-          onClick={handleInsertFooter}
-          title="Chèn khung Tiêu đề Chân trang (Footer)"
+          className="h-7 px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1"
+          onClick={openHeaderFooterModal}
+          title="Chỉnh sửa Tiêu đề Chân trang (Footer)"
         >
-          <LayoutTemplate className="h-3.5 w-3.5 text-purple-600 rotate-180" />
+          <LayoutTemplate className="h-3.5 w-3.5 text-slate-700 rotate-180" />
           <span>Chân trang</span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-100 flex items-center gap-1"
+          onClick={() => editor.chain().focus().setPageBreak().run()}
+          title="Chèn ngắt trang thủ công (Ctrl+Enter)"
+        >
+          <SeparatorHorizontal className="h-3.5 w-3.5 text-slate-700" />
+          <span>Ngắt trang</span>
         </Button>
       </div>
 
-      <div className="mx-1 h-4 w-px bg-gray-200" />
+      <div className="mx-1 h-4 w-px bg-slate-200" />
 
       {/* 9. Nút Mục Lục (Table of Contents) */}
       {onInsertToc && (
@@ -445,50 +477,26 @@ export function EditorToolbar({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-[11px] font-medium bg-purple-50 text-purple-700 hover:bg-purple-100 flex items-center gap-1 border border-purple-200 rounded"
+          className="h-7 px-2 text-[11px] font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 flex items-center gap-1 border border-slate-200 rounded-md"
           onClick={onInsertToc}
           title="Chèn Mục Lục chuẩn học thuật từ Dàn ý"
         >
-          <FileText className="h-3.5 w-3.5" />
+          <FileText className="h-3.5 w-3.5 text-slate-700" />
           <span>Mục lục</span>
         </Button>
       )}
 
-      {/* 10. Nút Khổ A4 vs Toàn màn hình */}
-      {onToggleA4Mode && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={cn(
-            "h-7 px-2 text-[11px] font-medium flex items-center gap-1 border rounded transition",
-            isA4Mode
-              ? "bg-purple-100/90 text-purple-800 border-purple-300 font-semibold"
-              : "bg-white text-gray-700 hover:bg-gray-100 border-gray-200"
-          )}
-          onClick={onToggleA4Mode}
-          title={
-            isA4Mode
-              ? "Đang ở chế độ xem Khổ A4 chuẩn học thuật (Click để chuyển Tràn viền)"
-              : "Đang ở chế độ Tràn viền (Click để chuyển xem Khổ A4 chuẩn học thuật)"
-          }
-        >
-          {isA4Mode ? (
-            <>
-              <BookOpen className="h-3.5 w-3.5 text-purple-700" />
-              <span>Khổ A4</span>
-            </>
-          ) : (
-            <>
-              <Maximize2 className="h-3.5 w-3.5 text-gray-600" />
-              <span>Tràn viền</span>
-            </>
-          )}
-        </Button>
+      {/* Hiển thị số trang Google Docs style trên khổ A4 */}
+      {pageInfo && (
+        <span className="text-[11px] text-slate-700 font-medium px-2 py-0.5 bg-slate-100 rounded-md border border-slate-200 select-none shadow-none whitespace-nowrap">
+          Trang {pageInfo.current} / {pageInfo.total}
+        </span>
       )}
 
+      <div className="mx-1 h-4 w-px bg-slate-200" />
+
       {/* 10. Nhóm Undo / Redo */}
-      <div className="ml-auto flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5">
         <Button
           type="button"
           variant="ghost"
@@ -513,6 +521,94 @@ export function EditorToolbar({
           <Redo2 className="h-3.5 w-3.5" />
         </Button>
       </div>
+
+      {/* Dialog chỉnh sửa Header & Footer học thuật */}
+      {isHeaderFooterModalOpen && (
+        <Dialog open={isHeaderFooterModalOpen} onOpenChange={setIsHeaderFooterModalOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Cấu hình Tiêu đề Đầu trang & Chân trang</DialogTitle>
+              <DialogDescription>
+                Thiết lập thông tin Header và Footer hiển thị trên toàn bộ các trang A4 của bản thảo.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-3 py-2">
+              <div className="grid gap-1">
+                <label className="text-xs font-semibold text-gray-700">
+                  Tiêu đề Đầu trang (Trái — vd: Tên đề tài / Chương)
+                </label>
+                <input
+                  type="text"
+                  value={headerLeftInput}
+                  onChange={(e) => setHeaderLeftInput(e.target.value)}
+                  placeholder="Nhập tên đề tài..."
+                  className="h-8 px-2.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                />
+              </div>
+
+              <div className="grid gap-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Tiêu đề Đầu trang (Phải)
+                </label>
+                <input
+                  type="text"
+                  value={headerRightInput}
+                  onChange={(e) => setHeaderRightInput(e.target.value)}
+                  placeholder="Academic Writing Coach"
+                  className="h-8 px-2.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                />
+              </div>
+
+              <div className="grid gap-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Tiêu đề Chân trang (Trái — vd: Tác giả / Đơn vị)
+                </label>
+                <input
+                  type="text"
+                  value={footerLeftInput}
+                  onChange={(e) => setFooterLeftInput(e.target.value)}
+                  placeholder="Bản thảo nghiên cứu"
+                  className="h-8 px-2.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                />
+              </div>
+
+              <div className="grid gap-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Tiêu đề Chân trang (Phải — mặc định: Trang X / Y)
+                </label>
+                <input
+                  type="text"
+                  value={footerRightInput}
+                  onChange={(e) => setFooterRightInput(e.target.value)}
+                  placeholder="Để trống để hiển thị số trang tự động"
+                  className="h-8 px-2.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                />
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-md border-slate-200"
+                onClick={() => setIsHeaderFooterModalOpen(false)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-slate-900 hover:bg-slate-800 text-white rounded-md"
+                onClick={handleSaveHeaderFooter}
+              >
+                Áp dụng
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

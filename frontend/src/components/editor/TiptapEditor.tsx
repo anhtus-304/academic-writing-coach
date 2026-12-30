@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import Placeholder from "@tiptap/extension-placeholder";
 import Highlight from "@tiptap/extension-highlight";
 import StarterKit from "@tiptap/starter-kit";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 
 // Tiptap Extensions bổ sung theo yêu cầu học thuật
@@ -13,12 +13,11 @@ import { TableRow } from "@tiptap/extension-table-row";
 import { TableHeader } from "@tiptap/extension-table-header";
 import { TableCell } from "@tiptap/extension-table-cell";
 import { TextAlign } from "@tiptap/extension-text-align";
-import { Underline } from "@tiptap/extension-underline";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { FontFamily } from "@tiptap/extension-font-family";
 import { FontSize } from "./extensions/FontSize";
 
-import { Mark } from "@tiptap/core";
+import { Extension, Mark, type JSONContent } from "@tiptap/core";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,6 +25,18 @@ import { cn } from "@/lib/utils";
 import "@/styles/editor.css";
 import { EditorToolbar } from "./EditorToolbar";
 import { AIBubbleMenu } from "./AIBubbleMenu";
+import { PaginatedView } from "./PaginatedView";
+import { AcademicDocument } from "./extensions/AcademicDocument";
+import { NodeId } from "./extensions/NodeId";
+import { PageBreak } from "./extensions/PageBreak";
+import {
+  CitationHighlightExtension,
+  citationHighlightPluginKey,
+} from "./extensions/CitationHighlightPlugin";
+import { createPaginationPlugin } from "./pagination/PaginationPlugin";
+import { normalizeDocumentToFlat } from "@/lib/document-model";
+import { extractHeadingsFromDoc, type HeadingItem } from "@/lib/semantic-tree";
+import { EditorDiffFloatingBar } from "./EditorDiffFloatingBar";
 
 // Marks cho Inline Diff / Track Changes
 export const DiffIns = Mark.create({
@@ -72,7 +83,48 @@ export const DiffDel = Mark.create({
   },
 });
 
-// Mở rộng Table để hỗ trợ class và inline style cho Mục Lục & Bảng học thuật
+// Whitelist an toàn cho style bảng (giữ tương thích ngược nhưng chặn CSS nguy hiểm/phá layout)
+const ALLOWED_TABLE_STYLE_PROPS = new Set([
+  "width",
+  "min-width",
+  "max-width",
+  "border",
+  "border-top",
+  "border-right",
+  "border-bottom",
+  "border-left",
+  "border-collapse",
+  "border-color",
+  "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "text-align",
+  "vertical-align",
+  "background-color",
+  "color",
+  "font-weight",
+  "font-style",
+  "font-size",
+]);
+
+function sanitizeTableStyle(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const safeParts: string[] = [];
+  for (const part of raw.split(";")) {
+    const colonIdx = part.indexOf(":");
+    if (colonIdx === -1) continue;
+    const prop = part.slice(0, colonIdx).trim().toLowerCase();
+    const val = part.slice(colonIdx + 1).trim();
+    if (!ALLOWED_TABLE_STYLE_PROPS.has(prop)) continue;
+    if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+    if (val) safeParts.push(`${prop}: ${val}`);
+  }
+  return safeParts.length > 0 ? safeParts.join("; ") : null;
+}
+
+// Mở rộng Table để hỗ trợ class và inline style an toàn cho Mục Lục & Bảng học thuật
 const CustomTable = Table.extend({
   addAttributes() {
     return {
@@ -87,10 +139,11 @@ const CustomTable = Table.extend({
       },
       style: {
         default: null,
-        parseHTML: (element) => element.getAttribute("style"),
+        parseHTML: (element) => sanitizeTableStyle(element.getAttribute("style")),
         renderHTML: (attributes) => {
-          if (!attributes.style) return {};
-          return { style: attributes.style };
+          const safe = sanitizeTableStyle(attributes.style);
+          if (!safe) return {};
+          return { style: safe };
         },
       },
     };
@@ -105,10 +158,11 @@ const CustomTableCell = TableCell.extend({
       ...this.parent?.(),
       style: {
         default: null,
-        parseHTML: (element) => element.getAttribute("style"),
+        parseHTML: (element) => sanitizeTableStyle(element.getAttribute("style")),
         renderHTML: (attributes) => {
-          if (!attributes.style) return {};
-          return { style: attributes.style };
+          const safe = sanitizeTableStyle(attributes.style);
+          if (!safe) return {};
+          return { style: safe };
         },
       },
     };
@@ -121,10 +175,11 @@ const CustomTableHeader = TableHeader.extend({
       ...this.parent?.(),
       style: {
         default: null,
-        parseHTML: (element) => element.getAttribute("style"),
+        parseHTML: (element) => sanitizeTableStyle(element.getAttribute("style")),
         renderHTML: (attributes) => {
-          if (!attributes.style) return {};
-          return { style: attributes.style };
+          const safe = sanitizeTableStyle(attributes.style);
+          if (!safe) return {};
+          return { style: safe };
         },
       },
     };
@@ -133,7 +188,9 @@ const CustomTableHeader = TableHeader.extend({
 
 type TiptapEditorProps = {
   value?: string;
+  initialDocument?: JSONContent | null;
   onChange?: (content: string) => void;
+  onDocumentChange?: (document: JSONContent, html: string) => void;
   placeholder?: string;
   className?: string;
   editable?: boolean;
@@ -145,13 +202,22 @@ type TiptapEditorProps = {
   highlightedSentences?: string[];
   citationSuggestion?: { originalText: string; suggestedText: string } | null;
   onCitationSuggestionApplied?: () => void;
-  isA4Mode?: boolean;
-  onToggleA4Mode?: () => void;
+  documentTitle?: string;
+  onHeadingsChange?: (headings: HeadingItem[]) => void;
+  onPendingDiffCountChange?: (count: number) => void;
+  hideToolbar?: boolean;
+  onEditorReady?: (editor: Editor | null) => void;
+  onPageInfoChange?: (pageInfo: { current: number; total: number }) => void;
 };
+
+// AcademicDocument replaces the old PageDocument schema (flat block+ structure)
+// The AcademicDocument extension is imported above and provides header/footer attrs.
 
 export function TiptapEditor({
   value = "",
+  initialDocument = null,
   onChange,
+  onDocumentChange,
   placeholder = "Bắt đầu viết nội dung nghiên cứu...",
   className,
   editable = true,
@@ -163,19 +229,68 @@ export function TiptapEditor({
   highlightedSentences = [],
   citationSuggestion,
   onCitationSuggestionApplied,
-  isA4Mode,
-  onToggleA4Mode,
+  documentTitle,
+  onHeadingsChange,
+  onPendingDiffCountChange,
+  hideToolbar = false,
+  onEditorReady,
+  onPageInfoChange,
 }: TiptapEditorProps) {
   const highlightedKey = useRef("");
-  const [internalA4Mode, setInternalA4Mode] = useState(true);
-  const currentA4Mode = isA4Mode !== undefined ? isA4Mode : internalA4Mode;
-  const toggleA4Mode = onToggleA4Mode || (() => setInternalA4Mode(!internalA4Mode));
+  const lastEmittedJSONRef = useRef<string | null>(null);
+  const lastEmittedHTMLRef = useRef<string | null>(null);
+  const lastSyncedDocRef = useRef<JSONContent | null>(null);
+  const [pageInfo, setPageInfo] = useState({ current: 1, total: 1 });
+  const [pendingDiffCount, setPendingDiffCount] = useState(0);
+
+  const syncHeadingsAndDiffs = useCallback((ed: any) => {
+    if (!ed || !ed.state) return;
+    try {
+      const headings = extractHeadingsFromDoc(ed.state.doc);
+      onHeadingsChange?.(headings);
+
+      let diffs = 0;
+      let inDiff = false;
+      ed.state.doc.descendants((node: any) => {
+        if (node.isText) {
+          const hasDiff = node.marks?.some(
+            (m: any) => m.type.name === "diffIns" || m.type.name === "diffDel"
+          );
+          if (hasDiff && !inDiff) {
+            diffs++;
+            inDiff = true;
+          } else if (!hasDiff) {
+            inDiff = false;
+          }
+        } else {
+          inDiff = false;
+        }
+      });
+      setPendingDiffCount(diffs);
+      onPendingDiffCountChange?.(diffs);
+    } catch (err) {
+      console.warn("Failed to sync headings or diff count:", err);
+    }
+  }, [onHeadingsChange, onPendingDiffCountChange]);
+
+  const handlePageCountChange = useCallback((current: number, total: number) => {
+    setPageInfo((prev) => {
+      if (prev.current === current && prev.total === total) return prev;
+      return { current, total };
+    });
+  }, []);
+
+  const initialContent = initialDocument
+    ? normalizeDocumentToFlat(initialDocument)
+    : value?.trim() ?? "<p></p>";
 
   const editor = useEditor({
     immediatelyRender: false,
     editable,
     extensions: [
+      AcademicDocument,
       StarterKit.configure({
+        document: false,
         heading: {
           levels: [1, 2, 3],
         },
@@ -183,6 +298,10 @@ export function TiptapEditor({
       Placeholder.configure({
         placeholder,
       }),
+      // PageNode removed (single-instance pagination)
+      PageBreak,
+      CitationHighlightExtension,
+      NodeId,
       CustomTable,
       TableRow,
       CustomTableHeader,
@@ -193,12 +312,21 @@ export function TiptapEditor({
       TextStyle,
       FontFamily,
       FontSize,
-      Underline,
       Highlight.configure({ multicolor: true }),
       DiffIns,
       DiffDel,
+      Extension.create({
+        name: "paginationPluginExtension",
+        addProseMirrorPlugins() {
+          return [
+            createPaginationPlugin(this.editor, {
+              onPageCountChange: handlePageCountChange,
+            }),
+          ];
+        },
+      }),
     ],
-    content: value || "<p></p>",
+    content: initialContent,
     editorProps: {
       attributes: {
         class: cn(
@@ -208,20 +336,129 @@ export function TiptapEditor({
       },
     },
     onUpdate: ({ editor }) => {
-      onChange?.(editor.getHTML());
+      const html = editor.getHTML();
+      const json = editor.getJSON();
+      lastEmittedJSONRef.current = JSON.stringify(normalizeDocumentToFlat(json));
+      lastEmittedHTMLRef.current = html;
+      onChange?.(html);
+      onDocumentChange?.(json, html);
+      syncHeadingsAndDiffs(editor);
     },
   });
+
+  useEffect(() => {
+    onEditorReady?.(editor ?? null);
+  }, [editor, onEditorReady]);
+
+  useEffect(() => {
+    onPageInfoChange?.(pageInfo);
+  }, [pageInfo, onPageInfoChange]);
+
+  const handleAcceptAllDiffs = useCallback(() => {
+    if (!editor) return;
+    const { state, view } = editor;
+    let tr = state.tr;
+    const delRanges: { from: number; to: number }[] = [];
+
+    state.doc.descendants((node, pos) => {
+      if (node.isText && node.marks.some((m) => m.type.name === "diffDel")) {
+        delRanges.push({ from: pos, to: pos + node.nodeSize });
+      }
+    });
+
+    for (let i = delRanges.length - 1; i >= 0; i--) {
+      tr = tr.delete(delRanges[i].from, delRanges[i].to);
+    }
+
+    const diffInsType = state.schema.marks.diffIns;
+    if (diffInsType) {
+      tr = tr.removeMark(0, tr.doc.content.size, diffInsType);
+    }
+
+    view.dispatch(tr);
+    setPendingDiffCount(0);
+    onPendingDiffCountChange?.(0);
+  }, [editor, onPendingDiffCountChange]);
+
+  const handleRejectAllDiffs = useCallback(() => {
+    if (!editor) return;
+    const { state, view } = editor;
+    let tr = state.tr;
+    const insRanges: { from: number; to: number }[] = [];
+
+    state.doc.descendants((node, pos) => {
+      if (node.isText && node.marks.some((m) => m.type.name === "diffIns")) {
+        insRanges.push({ from: pos, to: pos + node.nodeSize });
+      }
+    });
+
+    for (let i = insRanges.length - 1; i >= 0; i--) {
+      tr = tr.delete(insRanges[i].from, insRanges[i].to);
+    }
+
+    const diffDelType = state.schema.marks.diffDel;
+    if (diffDelType) {
+      tr = tr.removeMark(0, tr.doc.content.size, diffDelType);
+    }
+
+    view.dispatch(tr);
+    setPendingDiffCount(0);
+    onPendingDiffCountChange?.(0);
+  }, [editor, onPendingDiffCountChange]);
 
   useEffect(() => {
     if (!editor) {
       return;
     }
 
-    const currentHtml = editor.getHTML();
-    if (value !== currentHtml) {
-      editor.commands.setContent(value || "<p></p>", { emitUpdate: false });
+    if (initialDocument) {
+      if (lastSyncedDocRef.current === initialDocument) {
+        return;
+      }
+      lastSyncedDocRef.current = initialDocument;
+
+      const normalized = normalizeDocumentToFlat(initialDocument);
+      const normalizedStr = JSON.stringify(normalized);
+      if (lastEmittedJSONRef.current === normalizedStr) {
+        return;
+      }
+      const currentJSON = editor.getJSON();
+      if (normalizedStr !== JSON.stringify(currentJSON)) {
+        queueMicrotask(() => {
+          if (!editor.isDestroyed) {
+            editor.commands.setContent(normalized, { emitUpdate: false });
+            syncHeadingsAndDiffs(editor);
+          }
+        });
+      } else {
+        queueMicrotask(() => {
+          if (!editor.isDestroyed) {
+            syncHeadingsAndDiffs(editor);
+          }
+        });
+      }
+      return;
     }
-  }, [editor, value]);
+
+    if (value && lastEmittedHTMLRef.current === value) {
+      return;
+    }
+    const currentHtml = editor.getHTML();
+    if (value && value !== currentHtml) {
+      queueMicrotask(() => {
+        if (!editor.isDestroyed) {
+          editor.commands.setContent(value, { emitUpdate: false });
+          syncHeadingsAndDiffs(editor);
+        }
+      });
+    } else {
+      queueMicrotask(() => {
+        if (!editor.isDestroyed) {
+          syncHeadingsAndDiffs(editor);
+        }
+      });
+    }
+  }, [editor, value, initialDocument, syncHeadingsAndDiffs]);
 
   useEffect(() => {
     if (!editor || !insertReferenceHtml) {
@@ -232,32 +469,42 @@ export function TiptapEditor({
     onReferenceInserted?.();
   }, [editor, insertReferenceHtml, onReferenceInserted]);
 
-  // Cuộn đến tiêu đề tương ứng khi người dùng click vào một mục trong Dàn ý
+  // Cuộn đến tiêu đề tương ứng khi người dùng click vào một mục trong Dàn ý (tìm đúng heading node qua doc state)
   useEffect(() => {
     if (!editor || !scrollToHeadingText) return;
 
-    const dom = editor.view.dom;
-    const elements = dom.querySelectorAll("h1, h2, h3, p");
     const normalizedTarget = scrollToHeadingText.toLowerCase().trim();
+    if (!normalizedTarget) return;
 
-    for (const el of Array.from(elements)) {
-      const text = el.textContent?.toLowerCase().trim() || "";
-      if (text.includes(normalizedTarget) || normalizedTarget.includes(text)) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        el.classList.add("bg-purple-100", "transition-colors", "duration-500");
-        setTimeout(() => {
-          el.classList.remove("bg-purple-100");
-        }, 1800);
-        break;
+    let targetPos: number | null = null;
+    editor.state.doc.descendants((node, pos) => {
+      if (targetPos !== null) return false;
+      if (node.type.name === "heading") {
+        const text = node.textContent.toLowerCase().trim();
+        if (text && (text.includes(normalizedTarget) || normalizedTarget.includes(text))) {
+          targetPos = pos;
+          return false;
+        }
       }
-    }
+      return true;
+    });
+
+    if (targetPos === null) return;
+    const domNode = editor.view.nodeDOM(targetPos);
+    const el = domNode instanceof HTMLElement ? domNode : null;
+    if (!el) return;
+
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("bg-slate-200", "transition-colors", "duration-300");
+    const timer = setTimeout(() => {
+      el.classList.remove("bg-slate-200");
+    }, 1800);
+    return () => clearTimeout(timer);
   }, [editor, scrollToHeadingText]);
 
-  // FE 2: Tô màu các đoạn văn được Citation Agent cảnh báo "Thiếu nguồn"
+  // FE 2: Tô màu tạm các đoạn văn được Citation Agent cảnh báo "Thiếu nguồn" bằng Inline Decoration (không sửa doc, không cướp selection)
   useEffect(() => {
-    if (!editor || highlightedSentences.length === 0) {
-      return;
-    }
+    if (!editor || editor.isDestroyed) return;
 
     const sentences = highlightedSentences.filter(Boolean);
     const key = sentences.join("\u0000");
@@ -265,41 +512,40 @@ export function TiptapEditor({
       return;
     }
     highlightedKey.current = key;
-    editor.state.doc.descendants((node, position) => {
-      if (!node.isText || !node.text) return;
-      const sentence = sentences.find((item) => node.text?.includes(item));
-      if (!sentence) return;
-      const start = node.text.indexOf(sentence);
-      editor
-        .chain()
-        .setTextSelection({ from: position + start, to: position + start + sentence.length })
-        .setHighlight({ color: "#fef08a" })
-        .run();
-    });
+
+    const tr = editor.state.tr
+      .setMeta(citationHighlightPluginKey, { sentences })
+      .setMeta("addToHistory", false);
+    editor.view.dispatch(tr);
   }, [editor, highlightedSentences]);
 
-  // FE 2: Nút "Chấp nhận gợi ý AI" tự động thay thế văn bản trong Tiptap
+  // FE 2: Nút "Chấp nhận gợi ý AI" tự động thay thế văn bản trong Tiptap (tìm range trước, mutate sau)
   useEffect(() => {
     if (!editor || !citationSuggestion?.originalText || !citationSuggestion.suggestedText) {
       return;
     }
 
-    let applied = false;
+    let matchRange: { from: number; to: number } | null = null;
     editor.state.doc.descendants((node, position) => {
-      if (applied || !node.isText || !node.text) return;
+      if (matchRange) return false;
+      if (!node.isText || !node.text) return true;
       const start = node.text.indexOf(citationSuggestion.originalText);
-      if (start < 0) return;
-      editor.commands.insertContentAt(
-        { from: position + start, to: position + start + citationSuggestion.originalText.length },
-        citationSuggestion.suggestedText,
-      );
-      applied = true;
+      if (start < 0) return true;
+      matchRange = {
+        from: position + start,
+        to: position + start + citationSuggestion.originalText.length,
+      };
+      return false;
     });
+
+    if (matchRange) {
+      editor.commands.insertContentAt(matchRange, citationSuggestion.suggestedText);
+    }
     onCitationSuggestionApplied?.();
   }, [editor, citationSuggestion, onCitationSuggestionApplied]);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div className="relative flex flex-col flex-1 min-h-0 h-full w-full bg-slate-100/70 overflow-hidden">
       {editor ? (
         <BubbleMenu
           editor={editor}
@@ -310,7 +556,7 @@ export function TiptapEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className={cn("h-7 px-2 text-xs", editor.isActive("bold") && "bg-purple-100 text-purple-700 font-bold")}
+            className={cn("h-7 px-2 text-xs rounded-md", editor.isActive("bold") ? "bg-slate-900 text-white font-semibold" : "text-slate-700 hover:bg-slate-100")}
             onClick={() => editor.chain().focus().toggleBold().run()}
             aria-label="Bold"
           >
@@ -320,7 +566,7 @@ export function TiptapEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className={cn("h-7 px-2 text-xs", editor.isActive("italic") && "bg-purple-100 text-purple-700 font-bold")}
+            className={cn("h-7 px-2 text-xs rounded-md", editor.isActive("italic") ? "bg-slate-900 text-white font-semibold" : "text-slate-700 hover:bg-slate-100")}
             onClick={() => editor.chain().focus().toggleItalic().run()}
             aria-label="Italic"
           >
@@ -330,7 +576,7 @@ export function TiptapEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className={cn("h-7 px-2 text-xs", editor.isActive("underline") && "bg-purple-100 text-purple-700 font-bold")}
+            className={cn("h-7 px-2 text-xs rounded-md", editor.isActive("underline") ? "bg-slate-900 text-white font-semibold" : "text-slate-700 hover:bg-slate-100")}
             onClick={() => editor.chain().focus().toggleUnderline().run()}
             aria-label="Underline"
           >
@@ -345,9 +591,9 @@ export function TiptapEditor({
                 className="h-6 px-2 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-md gap-1"
                 onClick={() => {
                   if (editor.isActive("diffIns")) {
-                    editor.chain().focus().unsetMark("diffIns").run();
+                    editor.chain().focus().extendMarkRange("diffIns").unsetMark("diffIns").run();
                   } else if (editor.isActive("diffDel")) {
-                    editor.chain().focus().deleteSelection().run();
+                    editor.chain().focus().extendMarkRange("diffDel").deleteSelection().run();
                   }
                 }}
                 title="Chấp nhận thay đổi này vào bài viết"
@@ -362,9 +608,9 @@ export function TiptapEditor({
                 className="h-6 px-2 text-[11px] text-red-600 hover:bg-red-50 hover:text-red-700 rounded-md gap-1"
                 onClick={() => {
                   if (editor.isActive("diffIns")) {
-                    editor.chain().focus().deleteSelection().run();
+                    editor.chain().focus().extendMarkRange("diffIns").deleteSelection().run();
                   } else if (editor.isActive("diffDel")) {
-                    editor.chain().focus().unsetMark("diffDel").run();
+                    editor.chain().focus().extendMarkRange("diffDel").unsetMark("diffDel").run();
                   }
                 }}
                 title="Bỏ qua thay đổi này"
@@ -387,37 +633,33 @@ export function TiptapEditor({
         </BubbleMenu>
       ) : null}
 
-      <EditorToolbar
-        editor={editor}
-        onInsertToc={onInsertToc}
-        isA4Mode={currentA4Mode}
-        onToggleA4Mode={toggleA4Mode}
-      />
-      <div
-        className={cn(
-          "w-full transition-colors duration-200",
-          currentA4Mode
-            ? "bg-slate-100/80 py-8 px-4 flex flex-col items-center min-h-[750px]"
-            : "bg-white p-4 sm:p-6"
-        )}
-      >
-        {currentA4Mode && (
-          <div className="mb-3 text-[11px] font-medium text-gray-500 flex items-center gap-2 select-none">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Khổ giấy A4 (210 × 297 mm) — Canh lề chuẩn NĐ 30/2020/NĐ-CP (Trái 30mm, Phải 20mm, Trên/Dưới 25mm)</span>
-          </div>
-        )}
-        <div
-          className={cn(
-            "w-full transition-all duration-200",
-            currentA4Mode
-              ? "max-w-[210mm] min-h-[297mm] bg-white shadow-xl border border-gray-300/80 rounded-[2px] p-[25mm_20mm_25mm_30mm]"
-              : "w-full"
-          )}
-        >
-          <EditorContent editor={editor} className="prose prose-neutral max-w-none" />
+      {/* Row 2: Sticky Google Docs-style Formatting Toolbar */}
+      {!hideToolbar && (
+        <div className="sticky top-0 z-20 w-full border-b border-gray-200 bg-white shadow-2xs shrink-0">
+          <EditorToolbar
+            editor={editor}
+            onInsertToc={onInsertToc}
+            pageInfo={pageInfo}
+          />
         </div>
-      </div>
+      )}
+
+      {/* Scrollable Canvas for A4 Page (Google Docs-Style Paginated View) */}
+      <PaginatedView
+        documentTitle={documentTitle}
+        editor={editor}
+        pageInfo={pageInfo}
+        onPageCountChange={handlePageCountChange}
+      >
+        <EditorContent editor={editor} className="prose prose-neutral max-w-none" />
+      </PaginatedView>
+
+      {/* Floating Diff Review Bar fixed at bottom of Editor */}
+      <EditorDiffFloatingBar
+        pendingCount={pendingDiffCount}
+        onAcceptAll={handleAcceptAllDiffs}
+        onRejectAll={handleRejectAllDiffs}
+      />
     </div>
   );
 }

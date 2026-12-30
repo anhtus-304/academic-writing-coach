@@ -110,11 +110,19 @@ async def ensure_schema() -> None:
 async def create_user_with_project(
     credit_balance: int = 20,
     style: str = "apa7",
+    mvp_usage_count: int = 0,
+    mvp_usage_limit: int | None = None,
 ) -> tuple[User, Project]:
     """Seed one user + one project; returns the persisted ORM objects."""
     await ensure_schema()
     async with AsyncSessionLocal() as session:
-        user = User(email=unique_email(), display_name="Week 3 Tester", credit_balance=credit_balance)
+        user = User(
+            email=unique_email(),
+            display_name="Week 3 Tester",
+            credit_balance=credit_balance,
+            mvp_usage_count=mvp_usage_count,
+            mvp_usage_limit=mvp_usage_limit,
+        )
         session.add(user)
         await session.flush()
         project = Project(

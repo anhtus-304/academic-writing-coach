@@ -67,7 +67,7 @@ async def test_check_detects_missing_citation_with_offsets(client, project, auth
     assert res.status_code == 200, res.text
     body = res.json()
 
-    assert body["credits_charged"] == 2
+    assert body["credits_charged"] == 0
     assert body["total_issues"] >= 1
     assert len(body["missing_claims"]) >= 1
 
@@ -124,15 +124,24 @@ async def test_check_flags_ghost_citation(client, project, auth_headers):
 async def test_check_deducts_credits_and_blocks_when_insufficient(client):
     from security import create_access_token
 
-    user, project = await create_user_with_project(credit_balance=1)
+    user, project = await create_user_with_project(mvp_usage_count=49)
     headers = {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
+
+    ok_res = await client.post(
+        f"/api/v1/projects/{project.id}/citation/check",
+        headers=headers,
+        json={"content": f"<p>{UNCITED_CLAIM}</p>"},
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["credits_charged"] == 0
 
     res = await client.post(
         f"/api/v1/projects/{project.id}/citation/check",
         headers=headers,
         json={"content": f"<p>{UNCITED_CLAIM}</p>"},
     )
-    assert res.status_code == 402
+    assert res.status_code == 429
+    assert "beta" in res.json()["detail"].lower()
 
 
 async def test_check_and_format_require_auth_and_ownership(client, auth_headers, project):

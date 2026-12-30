@@ -48,6 +48,7 @@ class DocumentDraftUpdate(BaseModel):
     content: Any
     chapter_ref: Optional[str] = None
     word_count: Optional[int] = 0
+    base_version: Optional[int] = None
 
 
 class DocumentDraftResponse(BaseModel):

@@ -143,7 +143,17 @@
   user-select: all;
 }
 
-/* Định dạng Mục Lục Học Thuật (Academic Table of Contents) */
+/* Định dạng Mục Lục Học Thuật dạng văn bản cấu trúc (Academic Table of Contents) */
+.tiptap-editor .academic-toc-section {
+  margin: 1.25rem 0;
+  padding: 0.5rem 0;
+}
+
+.tiptap-editor .academic-toc-section p {
+  margin-bottom: 0.35rem !important;
+  font-family: 'Times New Roman', Times, serif;
+}
+
 .tiptap-editor table.academic-toc-table {
   border: none !important;
   border-collapse: collapse !important;
@@ -238,6 +248,221 @@
     orphans: 2;
     widows: 2;
   }
+
+  .a4-canvas-container,
+  .a4-document-canvas {
+    background: transparent !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  .a4-page-card,
+  .a4-pages-stack {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    display: block !important;
+    background: transparent !important;
+  }
+
+  .a4-page-backdrop-layer {
+    display: none !important;
+  }
+
+  .a4-editor-flow-layer {
+    padding: 0 !important;
+  }
+
+  .manual-page-break {
+    page-break-before: always !important;
+    break-before: page !important;
+    border: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+  }
+
+  .manual-page-break::after {
+    display: none !important;
+  }
+
+  .page-break-widget,
+  .page-break-spacer-only,
+  .page-break-inline-spacer {
+    page-break-before: always !important;
+    break-before: page !important;
+    height: 0 !important;
+    margin: 0 !important;
+  }
+
+  .page-break-gap {
+    display: none !important;
+  }
+
+  .page-break-bottom-spacer {
+    display: none !important;
+  }
+
+  .page-break-footer,
+  .page-break-header {
+    padding: 4px 0 !important;
+  }
+}
+
+/* ── Google Docs-style Paginated A4 View (Fixed Backdrop + Flow Layer) ── */
+.a4-canvas-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: #f1f3f4;
+  padding: 32px 16px 64px 16px;
+  min-height: 100%;
+  width: 100%;
+}
+
+.a4-document-canvas {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.a4-page-card,
+.a4-pages-stack {
+  --a4-margin-top: 20mm;
+  --a4-margin-bottom: 20mm;
+  --a4-margin-left: 30mm;
+  --a4-margin-right: 20mm;
+  width: 210mm;
+  background-color: transparent;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  position: relative;
+  box-sizing: border-box;
+  padding: 0;
+}
+
+/* Layer 1: Fixed Physical A4 Sheets, Gaps, Headers & Footers */
+.a4-page-backdrop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.a4-page-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.a4-sheet-header {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10pt;
+  color: #6b7280;
+  font-style: italic;
+  border-bottom: 1px solid #e5e7eb;
+  background-color: #ffffff;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.a4-sheet-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10pt;
+  color: #6b7280;
+  font-style: italic;
+  border-top: 1px solid #e5e7eb;
+  background-color: #ffffff;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.a4-sheet-gap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-color: #f1f3f4;
+  box-sizing: border-box;
+}
+
+/* Layer 2: Transparent ProseMirror Flow Layer */
+.a4-editor-flow-layer {
+  position: relative;
+  z-index: 1;
+  background-color: transparent;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+}
+
+.a4-editor-flow-layer .tiptap-editor {
+  display: flow-root;
+  background-color: transparent;
+}
+
+/* ── Manual Page Break Node ─────────────────────────────────────────── */
+.manual-page-break {
+  position: relative;
+  height: 16px;
+  margin: 8px 0;
+  border-top: 1px dashed #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  cursor: pointer;
+}
+
+.manual-page-break::after {
+  content: "Ngắt trang thủ công";
+  font-size: 9pt;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #64748b;
+  background-color: transparent;
+  padding: 0 8px;
+  transform: translateY(-1px);
+}
+
+.manual-page-break.ProseMirror-selectednode {
+  border-top-color: #3b82f6;
+}
+
+/* ── Citation Warning Inline Decoration (non-destructive) ───────────── */
+.tiptap-editor .citation-warning-highlight {
+  background-color: #fef08a;
+  border-bottom: 2px solid #eab308;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* ── Virtual Page Break Transparent Spacer (Layer 2 only) ──────────── */
+.page-break-widget,
+.page-break-spacer-only,
+.page-break-inline-spacer {
+  display: block;
+  width: 100%;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  box-sizing: border-box;
 }
 
 /* ── Inline Diff / Track Changes ───────────────────────────────────── */

@@ -24,11 +24,13 @@ try:
     from backend.models.agent_decision import AgentDecision
     from backend.models.document_version import DocumentVersion
     from backend.models.draft_document import DraftDocument
+    from backend.services.semantic_tree_service import semantic_tree_service
 except ImportError:
     from models.agent_proposal import AgentProposal
     from models.agent_decision import AgentDecision
     from models.document_version import DocumentVersion
     from models.draft_document import DraftDocument
+    from services.semantic_tree_service import semantic_tree_service
 
 logger = logging.getLogger(__name__)
 
@@ -84,8 +86,54 @@ class ProposalService:
         source_refs: Optional[List[str]] = None,
         warnings: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """Create a proposal dict with diff operations and inline tracked HTML."""
+        """Create a proposal dict with diff operations and inline tracked HTML.
+
+        Supports section-level diff when target_section_id is specified.
+        """
         base_hash = _content_hash(current_content)
+
+        # Section-level diff if target_section_id is provided
+        if target_section_id and current_content:
+            tree = semantic_tree_service.parse_document(current_content)
+            target = semantic_tree_service.find_section(tree, target_section_id)
+            if target:
+                sec_before = target.get("content_html") or target.get("body_html", "")
+                sec_tracked_html, operations = self.generate_tracked_html(
+                    before=sec_before,
+                    after=composed_content,
+                    source_refs=source_refs or [],
+                )
+                # Patch into full document for full tracked view
+                tracked_html = semantic_tree_service.patch_section_in_html(
+                    full_html=current_content,
+                    target_section_id=target_section_id,
+                    new_content_html=sec_tracked_html,
+                    action="replace",
+                )
+                summary = {
+                    "composed_words": _word_count(composed_content),
+                    "operations_count": len(operations),
+                    "sources_count": len(source_refs or []),
+                    "source_refs": source_refs or [],
+                    "warnings_count": len(warnings or []),
+                    "target_section_id": target_section_id,
+                    "target_title": target.get("title", ""),
+                }
+                return {
+                    "proposal_id": str(uuid.uuid4()),
+                    "job_id": job_id,
+                    "base_version": current_version,
+                    "base_hash": base_hash,
+                    "target_type": target_type,
+                    "target_section_id": target_section_id,
+                    "operations": operations,
+                    "tracked_html": tracked_html,
+                    "summary": summary,
+                    "warnings": warnings or [],
+                    "status": "pending",
+                }
+
+        # Whole-document diff fallback
         tracked_html, operations = self.generate_tracked_html(
             before=current_content,
             after=composed_content,

@@ -7,12 +7,19 @@ import {
   Copy,
   Check,
   Zap,
-  Clock,
   Terminal,
   ArrowDownToLine,
   Replace,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ChatDiffViewer } from "@/components/editor/ChatDiffViewer";
+
+export interface ChatDiffPreviewData {
+  original_text?: string;
+  proposed_text: string;
+  tracked_html?: string | null;
+  target_section_id?: string;
+}
 
 export interface ChatMessageProps {
   id?: string;
@@ -23,8 +30,12 @@ export interface ChatMessageProps {
   creditsCharged?: number;
   actionType?: string;
   className?: string;
+  diffPreview?: ChatDiffPreviewData | null;
   onInsertAtCursor?: (content: string) => void;
   onReplaceSelection?: (content: string) => void;
+  onPushDiffToEditor?: (trackedHtml: string) => void;
+  onRejectDiff?: () => void;
+  onRefinePrompt?: (prompt: string) => void;
 }
 
 export function ChatMessage({
@@ -35,12 +46,17 @@ export function ChatMessage({
   creditsCharged,
   actionType,
   className,
+  diffPreview,
   onInsertAtCursor,
   onReplaceSelection,
+  onPushDiffToEditor,
+  onRejectDiff,
+  onRefinePrompt,
 }: ChatMessageProps) {
   const [copied, setCopied] = useState(false);
   const [inserted, setInserted] = useState(false);
   const [replaced, setReplaced] = useState(false);
+  const [isDiffDismissed, setIsDiffDismissed] = useState(false);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(content);
@@ -78,12 +94,12 @@ export function ChatMessage({
       {/* Avatar */}
       <div
         className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white shadow-2xs",
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white",
           isUser
-            ? "bg-purple-600"
+            ? "bg-slate-900"
             : isSystem
-            ? "bg-gray-700"
-            : "bg-linear-to-br from-indigo-500 to-purple-600"
+            ? "bg-slate-700"
+            : "bg-slate-800"
         )}
       >
         {isUser ? (
@@ -98,19 +114,19 @@ export function ChatMessage({
       {/* Bubble container */}
       <div
         className={cn(
-          "max-w-[85%] rounded-2xl p-3 shadow-2xs space-y-1.5",
+          "max-w-[85%] rounded-md p-3 space-y-1.5 border",
           isUser
-            ? "bg-purple-600 text-white rounded-tr-none"
+            ? "bg-slate-900 text-white border-slate-900"
             : isSystem
-            ? "bg-gray-100 text-gray-800 rounded-tl-none border border-gray-200"
-            : "bg-card text-foreground rounded-tl-none border border-border"
+            ? "bg-slate-100 text-slate-800 border-slate-200"
+            : "bg-white text-slate-900 border-slate-200"
         )}
       >
         {/* Header meta */}
         <div
           className={cn(
             "flex items-center justify-between gap-3 text-[10px]",
-            isUser ? "text-purple-200" : "text-muted-foreground"
+            isUser ? "text-slate-300" : "text-muted-foreground"
           )}
         >
           <span className="font-semibold">
@@ -119,12 +135,6 @@ export function ChatMessage({
           </span>
 
           <div className="flex items-center gap-1.5">
-            {creditsCharged !== undefined && creditsCharged > 0 && (
-              <span className="inline-flex items-center gap-0.5 font-medium">
-                <Zap className="h-2.5 w-2.5 fill-current" />
-                {creditsCharged} cr
-              </span>
-            )}
             {timestamp && <span>{timestamp}</span>}
           </div>
         </div>
@@ -139,6 +149,29 @@ export function ChatMessage({
           {content}
         </div>
 
+        {/* Step 1: Inline Chat Diff Viewer if available */}
+        {!isUser && diffPreview && !isDiffDismissed && (
+          <ChatDiffViewer
+            originalText={diffPreview.original_text}
+            proposedText={diffPreview.proposed_text || content}
+            trackedHtml={diffPreview.tracked_html}
+            onReplace={() => {
+              const htmlToPush =
+                diffPreview.tracked_html ||
+                (diffPreview.original_text
+                  ? `<p><del class="diff-del">${diffPreview.original_text}</del><ins class="diff-ins">${diffPreview.proposed_text}</ins></p>`
+                  : `<p><ins class="diff-ins">${diffPreview.proposed_text}</ins></p>`);
+              onPushDiffToEditor?.(htmlToPush);
+              setIsDiffDismissed(true);
+            }}
+            onReject={() => {
+              onRejectDiff?.();
+              setIsDiffDismissed(true);
+            }}
+            onRefinePrompt={onRefinePrompt}
+          />
+        )}
+
         {/* Footer actions */}
         {!isUser && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 mt-1">
@@ -151,7 +184,7 @@ export function ChatMessage({
                 <button
                   type="button"
                   onClick={handleInsert}
-                  className="text-[10.5px] text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded-md font-medium flex items-center gap-1 transition"
+                  className="text-[10.5px] text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-md font-medium flex items-center gap-1 transition border border-slate-200"
                   title="Chèn nội dung này vào vị trí con trỏ trong bài viết"
                 >
                   {inserted ? (

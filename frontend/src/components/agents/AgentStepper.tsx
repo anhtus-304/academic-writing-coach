@@ -13,7 +13,7 @@ export function AgentStepper({ steps, className }: AgentStepperProps) {
     <nav
       aria-label="Tiến trình Agent"
       className={cn(
-        "w-full overflow-x-auto scrollbar-none rounded-xl border border-gray-200/90 bg-white/95 px-3.5 py-1.5 shadow-2xs backdrop-blur-xs",
+        "w-full overflow-x-auto scrollbar-none rounded-md border border-slate-200 bg-white px-3.5 py-1.5",
         className
       )}
     >
@@ -28,19 +28,19 @@ export function AgentStepper({ steps, className }: AgentStepperProps) {
             <div key={step.label} className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <div
                 className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-2 py-1 transition-all duration-200",
-                  isRunning && "bg-purple-50 ring-1 ring-purple-300 shadow-2xs",
-                  isSuccess && "bg-emerald-50/60 text-emerald-950",
+                  "flex items-center gap-1.5 rounded-md px-2 py-1 transition-all duration-150",
+                  isRunning && "bg-slate-100 ring-1 ring-slate-300",
+                  isSuccess && "bg-emerald-50 text-emerald-950",
                   isPending && "opacity-75 hover:opacity-100"
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all",
-                    isSuccess && "bg-emerald-600 text-white shadow-2xs",
-                    isRunning && "bg-purple-600 text-white shadow-2xs animate-pulse",
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold transition-all",
+                    isSuccess && "bg-emerald-600 text-white",
+                    isRunning && "bg-slate-900 text-white",
                     isError && "bg-red-600 text-white",
-                    isPending && "bg-gray-100 text-gray-500 font-medium"
+                    isPending && "bg-slate-100 text-slate-500 font-medium border border-slate-200"
                   )}
                 >
                   {isSuccess ? (
@@ -56,10 +56,10 @@ export function AgentStepper({ steps, className }: AgentStepperProps) {
                 <span
                   className={cn(
                     "text-[11.5px] whitespace-nowrap transition-colors",
-                    isRunning && "font-bold text-purple-900",
+                    isRunning && "font-bold text-slate-900",
                     isSuccess && "font-semibold text-emerald-900",
                     isError && "font-medium text-red-700",
-                    isPending && "text-gray-500 font-normal"
+                    isPending && "text-slate-500 font-normal"
                   )}
                 >
                   {step.label}
@@ -67,7 +67,7 @@ export function AgentStepper({ steps, className }: AgentStepperProps) {
               </div>
 
               {index < steps.length - 1 && (
-                <ChevronRight className="h-3.5 w-3.5 text-gray-300 shrink-0 mx-0.5" />
+                <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0 mx-0.5" />
               )}
             </div>
           );

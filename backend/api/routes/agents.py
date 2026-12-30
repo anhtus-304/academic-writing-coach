@@ -13,12 +13,11 @@ try:
     from backend.models.user import User
     from backend.models.selected_paper import SelectedPaper
     from backend.models.cached_paper import CachedPaper
-    from backend.services.credit_service import (
-        deduct_credits,
-        preauthorize_auto_mode,
-        deduct_checkpoint,
-        refund_unspent,
-        get_credit_balance,
+    from backend.services.mvp_quota_service import (
+        can_consume_mvp_quota,
+        consume_mvp_quota,
+        effective_quota_limit,
+        quota_exhausted,
     )
     from backend.services.llm_service import llm_service
     from backend.services.ai_use_logger import ai_use_logger
@@ -39,12 +38,11 @@ except ImportError:
     from models.user import User
     from models.selected_paper import SelectedPaper
     from models.cached_paper import CachedPaper
-    from services.credit_service import (
-        deduct_credits,
-        preauthorize_auto_mode,
-        deduct_checkpoint,
-        refund_unspent,
-        get_credit_balance,
+    from services.mvp_quota_service import (
+        can_consume_mvp_quota,
+        consume_mvp_quota,
+        effective_quota_limit,
+        quota_exhausted,
     )
     from services.llm_service import llm_service
     from services.ai_use_logger import ai_use_logger
@@ -107,18 +105,10 @@ async def ask_agent(
     if not body.selected_text.strip():
         raise HTTPException(status_code=400, detail="Văn bản được chọn không được để trống")
 
-    # 1. Deduct 1 credit
-    credit_deducted = await deduct_credits(
-        db=db,
-        user=current_user,
-        amount=1,
-        description=f"Hỏi AI Assistant ({body.action})",
-    )
-    if not credit_deducted:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="Số dư không đủ (Yêu cầu 1 Credit). Vui lòng nạp thêm credit để tiếp tục sử dụng trợ lý AI.",
-        )
+    # 1. Reserve 1 MVP quota unit
+    reserved = await consume_mvp_quota(db, current_user, 1)
+    if not reserved:
+        raise quota_exhausted()
 
     # 2. Build User Prompt
     action_prompts = {
@@ -162,7 +152,7 @@ async def ask_agent(
             project_id=body.project_id,
             input_summary={"action": body.action, "text_len": len(body.selected_text)},
             output_summary={"response_len": len(response_text)},
-            credits_charged=1,
+            credits_charged=0,
             duration_ms=duration_ms,
             db=db,
         )
@@ -174,7 +164,7 @@ async def ask_agent(
         selected_text=body.selected_text,
         response=response_text,
         tokens_used=tokens_used,
-        credits_charged=1,
+        credits_charged=0,
     )
 
 
@@ -265,7 +255,7 @@ async def estimate_pipeline_cost(
         if existing_outline and existing_outline.chapters:
             has_outline = True
 
-    outline_cost = 0 if (has_outline and body.skip_existing_outline) else settings.AGENT_AUTO_CHECKPOINT_COST_OUTLINE
+    outline_cost = 0 if (has_outline and body.skip_existing_outline) else 1
     stages_info = [
         StageEstimateItem(
             name="outline",
@@ -275,13 +265,13 @@ async def estimate_pipeline_cost(
         ),
         StageEstimateItem(
             name="literature",
-            cost=settings.AGENT_AUTO_CHECKPOINT_COST_LITERATURE,
+            cost=1,
             skip_available=False,
             description="Tìm kiếm & tổng quan tài liệu khoa học từ Semantic Scholar/ArXiv",
         ),
         StageEstimateItem(
             name="citation",
-            cost=settings.AGENT_AUTO_CHECKPOINT_COST_CITATION,
+            cost=1,
             skip_available=False,
             description="Đối soát trích dẫn, phát hiện missing claims & đề xuất trích dẫn",
         ),
@@ -289,13 +279,14 @@ async def estimate_pipeline_cost(
 
     selected_stages = body.stages or ["outline", "literature", "citation"]
     total_cost = sum(s.cost for s in stages_info if s.name in selected_stages)
-    raw_bal = await get_credit_balance(db, current_user.id)
-    balance = raw_bal if isinstance(raw_bal, int) else (getattr(current_user, "credit_balance", 0) or 0)
+    remaining_quota = max(
+        0, effective_quota_limit(current_user) - int(current_user.mvp_usage_count or 0)
+    )
 
     return PipelineEstimateResponse(
         estimated_cost=total_cost,
-        user_balance=balance,
-        sufficient_balance=balance >= total_cost,
+        user_balance=remaining_quota,
+        sufficient_balance=can_consume_mvp_quota(current_user, total_cost),
         disclaimer_required=settings.AGENT_AUTO_MODE_DISCLAIMER_REQUIRED,
         stages=stages_info,
     )
@@ -373,21 +364,15 @@ async def run_pipeline_auto_mode(
 
     target_stages = body.stages or ["outline", "literature", "citation"]
 
-    # Calculate preauthorization estimate
-    cost_outline = 0 if (existing_outline_dict and "outline" in target_stages) else settings.AGENT_AUTO_CHECKPOINT_COST_OUTLINE
-    cost_literature = settings.AGENT_AUTO_CHECKPOINT_COST_LITERATURE if "literature" in target_stages else 0
-    cost_citation = settings.AGENT_AUTO_CHECKPOINT_COST_CITATION if "citation" in target_stages else 0
+    # Calculate uniform 1-unit-per-stage quota estimate
+    cost_outline = 0 if (existing_outline_dict and "outline" in target_stages) else 1
+    cost_literature = 1 if "literature" in target_stages else 0
+    cost_citation = 1 if "citation" in target_stages else 0
     total_estimated = (cost_outline if "outline" in target_stages else 0) + cost_literature + cost_citation
 
-    # Check preauthorization
-    authorized = await preauthorize_auto_mode(db, current_user, total_estimated)
-    if not authorized:
-        raw_bal = await get_credit_balance(db, current_user.id)
-        balance = raw_bal if isinstance(raw_bal, int) else (getattr(current_user, "credit_balance", 0) or 0)
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=f"Số dư không đủ để chạy quy trình Auto ({total_estimated} Credits, số dư hiện tại: {balance} Credits).",
-        )
+    # Check quota availability
+    if not can_consume_mvp_quota(current_user, total_estimated):
+        raise quota_exhausted()
 
     # Initialize LangGraph AgentState
     state: AgentState = {
@@ -418,23 +403,25 @@ async def run_pipeline_auto_mode(
             if existing_outline_dict:
                 completed_stages.append("outline (preserved)")
             else:
-                cost = settings.AGENT_AUTO_CHECKPOINT_COST_OUTLINE
-                deducted = await deduct_checkpoint(db, current_user, "Dàn ý học thuật", cost)
+                deducted = await consume_mvp_quota(db, current_user, 1)
                 if not deducted:
-                    raise HTTPException(status_code=402, detail="Số dư không đủ cho bước tạo dàn ý.")
-                total_charged += cost
+                    raise quota_exhausted()
+                total_charged += 1
 
                 out_res = await outline_node(state)
                 if out_res.get("status") == "failed":
                     state["error"] = out_res.get("error")
                     state["status"] = "failed"
-                    current_bal = await get_credit_balance(db, current_user.id)
+                    remaining = max(
+                        0,
+                        effective_quota_limit(current_user) - int(current_user.mvp_usage_count or 0),
+                    )
                     return PipelineRunResponse(
                         project_id=state["project_id"],
                         status="failed",
                         completed_stages=completed_stages,
-                        total_credits_charged=total_charged,
-                        user_balance_after=current_bal,
+                        total_credits_charged=0,
+                        user_balance_after=remaining,
                         error=state.get("error"),
                     )
 
@@ -460,30 +447,32 @@ async def run_pipeline_auto_mode(
                     project_id=body.project_id,
                     input_summary={"topic": state["topic"]},
                     output_summary={"status": "completed"},
-                    credits_charged=cost,
+                    credits_charged=0,
                     duration_ms=1000,
                     db=db,
                 )
 
         # Checkpoint 2: Literature
         if "literature" in target_stages:
-            cost = settings.AGENT_AUTO_CHECKPOINT_COST_LITERATURE
-            deducted = await deduct_checkpoint(db, current_user, "Tổng quan tài liệu nghiên cứu", cost)
+            deducted = await consume_mvp_quota(db, current_user, 1)
             if not deducted:
-                raise HTTPException(status_code=402, detail="Số dư không đủ cho bước tìm kiếm tài liệu.")
-            total_charged += cost
+                raise quota_exhausted()
+            total_charged += 1
 
             lit_res = await literature_node(state)
             if lit_res.get("status") == "failed":
                 state["error"] = lit_res.get("error")
                 state["status"] = "failed"
-                current_bal = await get_credit_balance(db, current_user.id)
+                remaining = max(
+                    0,
+                    effective_quota_limit(current_user) - int(current_user.mvp_usage_count or 0),
+                )
                 return PipelineRunResponse(
                     project_id=state["project_id"],
                     status="failed",
                     completed_stages=completed_stages,
-                    total_credits_charged=total_charged,
-                    user_balance_after=current_bal,
+                    total_credits_charged=0,
+                    user_balance_after=remaining,
                     outline=state.get("outline"),
                     error=state.get("error"),
                 )
@@ -501,18 +490,17 @@ async def run_pipeline_auto_mode(
                 project_id=body.project_id,
                 input_summary={"topic": state["topic"]},
                 output_summary={"papers": len(state.get("selected_papers") or [])},
-                credits_charged=cost,
+                credits_charged=0,
                 duration_ms=1500,
                 db=db,
             )
 
         # Checkpoint 3: Citation
         if "citation" in target_stages:
-            cost = settings.AGENT_AUTO_CHECKPOINT_COST_CITATION
-            deducted = await deduct_checkpoint(db, current_user, "Kiểm định trích dẫn & Missing Claims", cost)
+            deducted = await consume_mvp_quota(db, current_user, 1)
             if not deducted:
-                raise HTTPException(status_code=402, detail="Số dư không đủ cho bước kiểm định trích dẫn.")
-            total_charged += cost
+                raise quota_exhausted()
+            total_charged += 1
 
             cite_res = await citation_node(state)
             if cite_res.get("status") == "failed":
@@ -531,7 +519,7 @@ async def run_pipeline_auto_mode(
                 project_id=body.project_id,
                 input_summary={"draft_len": len(draft_text)},
                 output_summary={"claims": len(state.get("citations") or [])},
-                credits_charged=cost,
+                credits_charged=0,
                 duration_ms=1200,
                 db=db,
             )
@@ -540,9 +528,6 @@ async def run_pipeline_auto_mode(
 
     except Exception as exc:
         logger.error(f"[AutoMode] Unhandled exception during pipeline run: {exc}", exc_info=True)
-        unspent = total_estimated - total_charged
-        if unspent > 0:
-            await refund_unspent(db, current_user, unspent, reason=f"Lỗi quy trình: {str(exc)}")
         state["error"] = str(exc)
         state["status"] = "failed"
 
@@ -553,14 +538,15 @@ async def run_pipeline_auto_mode(
         except Exception as e:
             logger.warning(f"Could not update persistent state for thread {body.project_id}: {e}")
 
-    raw_final = await get_credit_balance(db, current_user.id)
-    final_balance = raw_final if isinstance(raw_final, int) else (getattr(current_user, "credit_balance", 0) or 0)
+    final_balance = max(
+        0, effective_quota_limit(current_user) - int(current_user.mvp_usage_count or 0)
+    )
 
     return PipelineRunResponse(
         project_id=state["project_id"],
         status=state.get("status", "completed"),
         completed_stages=completed_stages,
-        total_credits_charged=total_charged,
+        total_credits_charged=0,
         user_balance_after=final_balance,
         outline=state.get("outline"),
         literature_review=state.get("literature_review"),

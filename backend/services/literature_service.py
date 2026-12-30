@@ -19,7 +19,7 @@ try:
     from backend.models.selected_paper import SelectedPaper
     from backend.models.user import User
     from backend.services.ai_use_logger import ai_use_logger
-    from backend.services.credit_service import deduct_credits
+    from backend.services.mvp_quota_service import consume_mvp_quota, quota_exhausted
     from backend.services.llm_service import llm_service
     from backend.services.search_aggregator import search_all
     from backend.services.citation_formatter import CitationFormatterService
@@ -32,7 +32,7 @@ except ImportError:
     from models.selected_paper import SelectedPaper
     from models.user import User
     from services.ai_use_logger import ai_use_logger
-    from services.credit_service import deduct_credits
+    from services.mvp_quota_service import consume_mvp_quota, quota_exhausted
     from services.llm_service import llm_service
     from services.search_aggregator import search_all
     from services.citation_formatter import CitationFormatterService
@@ -42,7 +42,7 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 VALID_SOURCES = ["semantic_scholar", "openalex", "arxiv"]
-SEARCH_CREDIT_COST = 1
+SEARCH_QUOTA_COST = 1
 CACHE_TTL_HOURS = 48
 RESULTS_LIMIT = 8
 
@@ -697,18 +697,10 @@ async def search_project_literature(
             "papers": [cached_paper_to_dict(p) for p in cached_papers],
         }
 
-    # 2. No cache hit: deduct 1 credit before performing search
-    deducted = await deduct_credits(
-        db,
-        current_user,
-        SEARCH_CREDIT_COST,
-        f"Literature search: {query}",
-    )
-    if not deducted:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="Số dư credit không đủ để thực hiện tìm kiếm tài liệu mới.",
-        )
+    # 2. No cache hit: reserve 1 MVP quota unit before performing search
+    reserved = await consume_mvp_quota(db, current_user, SEARCH_QUOTA_COST)
+    if not reserved:
+        raise quota_exhausted()
 
     # 3. Query expansion with LiteratureAgent
     expanded_queries = [query.strip()]
@@ -785,7 +777,7 @@ async def search_project_literature(
             project_id=str(project.id),
             input_summary={"query": query, "filters": filters},
             output_summary={"total_results": len(stored_papers)},
-            credits_charged=SEARCH_CREDIT_COST,
+            credits_charged=0,
             db=db,
         )
     except Exception as log_err:

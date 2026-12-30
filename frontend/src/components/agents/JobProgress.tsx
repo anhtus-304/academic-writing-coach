@@ -99,14 +99,14 @@ export function JobProgress({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-purple-100 bg-linear-to-b from-purple-50/40 via-white to-white p-4 shadow-xs",
+        "rounded-md border border-slate-200 bg-white p-4",
         className
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-purple-100/80">
+      <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200">
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-600 text-white shadow-2xs">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-900 text-white">
             {currentStatus === "running" || currentStatus === "queued" ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : currentStatus === "completed" || currentStatus === "awaiting_approval" ? (
@@ -133,14 +133,7 @@ export function JobProgress({
           </div>
         </div>
 
-        <div className="text-right">
-          <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-full">
-            <Zap className="h-3 w-3 fill-current" />
-            <span>
-              {actualCredits > 0 ? actualCredits : estimatedCredits} Credits
-            </span>
-          </div>
-        </div>
+        <div className="text-right" />
       </div>
 
       {/* Stage Stepper List */}
@@ -162,21 +155,21 @@ export function JobProgress({
             <div
               key={stage.stage_id || `${stage.stage_type}-${idx}`}
               className={cn(
-                "group relative flex items-start gap-3 rounded-xl p-2.5 transition-all duration-200",
-                isRunning && "bg-purple-50/80 ring-1 ring-purple-200 shadow-xs",
-                isCompleted && "bg-emerald-50/30",
-                isFailed && "bg-red-50/50",
-                isPending && "opacity-60"
+                "group relative flex items-start gap-3 rounded-md p-2.5 transition-all duration-150 border",
+                isRunning && "bg-slate-50 border-slate-300 ring-1 ring-slate-300",
+                isCompleted && "bg-emerald-50/30 border-slate-200",
+                isFailed && "bg-red-50/50 border-red-200",
+                isPending && "opacity-60 border-slate-200 bg-white"
               )}
             >
               {/* Step indicator */}
               <div
                 className={cn(
-                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-all",
-                  isCompleted && "bg-emerald-600 text-white shadow-2xs",
-                  isRunning && "bg-purple-600 text-white shadow-2xs animate-pulse",
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-all",
+                  isCompleted && "bg-emerald-600 text-white",
+                  isRunning && "bg-slate-900 text-white",
                   isFailed && "bg-red-600 text-white",
-                  isPending && "bg-gray-100 text-gray-400 border border-gray-200"
+                  isPending && "bg-slate-100 text-slate-400 border border-slate-200"
                 )}
               >
                 {isCompleted ? (
@@ -197,7 +190,7 @@ export function JobProgress({
                     <Icon
                       className={cn(
                         "h-3.5 w-3.5",
-                        isRunning && "text-purple-600",
+                        isRunning && "text-slate-900",
                         isCompleted && "text-emerald-600",
                         isFailed && "text-red-500",
                         isPending && "text-gray-400"
@@ -206,7 +199,7 @@ export function JobProgress({
                     <span
                       className={cn(
                         "text-xs font-semibold",
-                        isRunning && "text-purple-900 font-bold",
+                        isRunning && "text-slate-900 font-bold",
                         isCompleted && "text-emerald-950",
                         isFailed && "text-red-800",
                         isPending && "text-gray-600"
@@ -218,9 +211,9 @@ export function JobProgress({
 
                   <span
                     className={cn(
-                      "text-[10px] font-medium px-1.5 py-0.2 rounded",
+                      "text-[10px] font-medium px-1.5 py-0.5 rounded-md",
                       isCompleted && "text-emerald-700 bg-emerald-100/60",
-                      isRunning && "text-purple-700 bg-purple-100 animate-pulse",
+                      isRunning && "text-slate-900 bg-slate-200",
                       isFailed && "text-red-700 bg-red-100",
                       isPending && "text-gray-400 bg-gray-50"
                     )}
@@ -246,13 +239,10 @@ export function JobProgress({
                   </p>
                 )}
 
-                {/* Tokens and credits info */}
+                {/* Token telemetry remains available for diagnostics; billing is disabled. */}
                 {isCompleted && (stage.tokens_used || 0) > 0 && (
                   <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
                     <span>{stage.tokens_used} tokens</span>
-                    {stage.credits_charged ? (
-                      <span>• {stage.credits_charged} credits</span>
-                    ) : null}
                   </div>
                 )}
               </div>

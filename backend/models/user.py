@@ -26,7 +26,14 @@ else:
         email = Column(String, unique=True, index=True, nullable=False)
         display_name = Column(String, nullable=True)
         avatar_url = Column(String, nullable=True)
+        phone = Column(String, nullable=True)
+        university = Column(String, nullable=True)
+        faculty = Column(String, nullable=True)
+        student_id = Column(String, nullable=True)
+        bio = Column(String, nullable=True)
         credit_balance = Column(Integer, default=0)
+        mvp_usage_count = Column(Integer, default=0, nullable=False)
+        mvp_usage_limit = Column(Integer, nullable=True, default=None)
         created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now())
         updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=func.now())
 
@@ -34,4 +41,4 @@ else:
         credit_transactions = relationship("CreditTransaction", back_populates="user")
         ai_use_logs = relationship("AIUseLog", back_populates="user")
 
-
+

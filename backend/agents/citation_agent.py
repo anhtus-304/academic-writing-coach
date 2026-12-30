@@ -823,7 +823,7 @@ class CitationAgent(BaseAgent):
             citation_warnings=citation_warnings,
             uncited_papers=uncited_papers,
             verified_count=verified_count,
-            credits_charged=2,
+            credits_charged=0,
             missing=missing_snippets,
             total_missing=len(missing_snippets),
         )

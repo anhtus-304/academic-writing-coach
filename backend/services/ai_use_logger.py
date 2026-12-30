@@ -37,11 +37,9 @@ class AIUseLogger:
         db: Optional[AsyncSession] = None,
     ) -> Optional[AIUseLog]:
         """Logs AI usage metrics to database."""
-        calculated_credits = (
-            credits_charged
-            if credits_charged is not None
-            else self.calculate_credits(tokens_used)
-        )
+        # Keep the legacy column for backward-compatible reads, but never expose
+        # or accumulate Credits in the MVP beta.
+        calculated_credits = 0
 
         effective_user_id = user_id or "system_anonymous"
 

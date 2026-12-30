@@ -79,7 +79,7 @@ class MockAgentsDBSession:
 
 @pytest.mark.asyncio
 async def test_agents_ask_success_and_credit_deduct(monkeypatch):
-    test_user = User(id="usr-123", email="tester@edu.vn", credit_balance=50)
+    test_user = User(id="usr-123", email="tester@edu.vn", credit_balance=0, mvp_usage_count=0)
 
     from database import get_db
     async def override_db():
@@ -105,15 +105,15 @@ async def test_agents_ask_success_and_credit_deduct(monkeypatch):
             assert res.status_code == 200
             data = res.json()
             assert data["action"] == "explain"
-            assert data["credits_charged"] == 1
+            assert data["credits_charged"] == 0
             assert "response" in data
-            assert test_user.credit_balance == 49
+            assert test_user.mvp_usage_count == 1
     finally:
         app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
 async def test_agents_ask_insufficient_credits(monkeypatch):
-    poor_user = User(id="poor-123", email="poor@edu.vn", credit_balance=0)
+    poor_user = User(id="poor-123", email="poor@edu.vn", credit_balance=0, mvp_usage_count=50)
 
     from database import get_db
     async def override_db():
@@ -136,14 +136,14 @@ async def test_agents_ask_insufficient_credits(monkeypatch):
                 "action": "academic_rewrite"
             }
             res = await client.post("/api/v1/agents/ask", json=payload)
-            assert res.status_code == 402
-            assert "Số dư không đủ" in res.json()["detail"]
+            assert res.status_code == 429
+            assert "beta" in res.json()["detail"].lower()
     finally:
         app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
 async def test_outline_generation_deducts_credits(mock_outline_obj, monkeypatch):
-    user_with_credits = User(id="user-outline", email="outline@edu.vn", credit_balance=10)
+    user_with_credits = User(id="user-outline", email="outline@edu.vn", credit_balance=0, mvp_usage_count=49)
 
     try:
         from backend.agents.outline_agent import OutlineAgent
@@ -170,18 +170,17 @@ async def test_outline_generation_deducts_credits(mock_outline_obj, monkeypatch)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             res = await client.post("/api/v1/projects/test-proj-123/outline/generate", json={})
             assert res.status_code == 200
-            assert user_with_credits.credit_balance == 8
+            assert user_with_credits.mvp_usage_count == 50
 
-            user_with_credits.credit_balance = 1
             res_fail = await client.post("/api/v1/projects/test-proj-123/outline/generate", json={})
-            assert res_fail.status_code == 402
+            assert res_fail.status_code == 429
     finally:
         app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
 async def test_pipeline_estimate_endpoint(monkeypatch):
-    test_user = User(id="user-pipe-est", email="pipe_est@edu.vn", credit_balance=10)
+    test_user = User(id="user-pipe-est", email="pipe_est@edu.vn", credit_balance=0, mvp_usage_count=0)
 
     from database import get_db
     async def override_db():
@@ -202,7 +201,7 @@ async def test_pipeline_estimate_endpoint(monkeypatch):
             res = await client.post("/api/v1/agents/pipeline/estimate", json={})
             assert res.status_code == 200
             data = res.json()
-            assert data["estimated_cost"] == 6
+            assert data["estimated_cost"] == 3
             assert data["sufficient_balance"] is True
             assert len(data["stages"]) == 3
             assert data["disclaimer_required"] is True
@@ -240,7 +239,7 @@ async def test_pipeline_run_disclaimer_validation(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_pipeline_run_success_and_metering(monkeypatch):
-    test_user = User(id="user-pipe-meter", email="meter@edu.vn", credit_balance=20)
+    test_user = User(id="user-pipe-meter", email="meter@edu.vn", credit_balance=0, mvp_usage_count=0)
 
     try:
         from backend.agents.outline_agent import OutlineAgent
@@ -301,12 +300,12 @@ async def test_pipeline_run_success_and_metering(monkeypatch):
             assert res.status_code == 200
             data = res.json()
             assert data["status"] == "completed"
-            assert data["total_credits_charged"] == 6
+            assert data["total_credits_charged"] == 0
             assert "outline" in data["completed_stages"]
             assert "literature" in data["completed_stages"]
             assert "citation" in data["completed_stages"]
             assert len(data["suggestions"]) >= 1
-            assert test_user.credit_balance == 14
+            assert test_user.mvp_usage_count == 3
     finally:
         app.dependency_overrides.clear()
 

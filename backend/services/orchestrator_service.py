@@ -21,20 +21,12 @@ try:
     from backend.models.selected_paper import SelectedPaper
     from backend.models.cached_paper import CachedPaper
     from backend.models.draft_document import DraftDocument
-    from backend.agents.graph import outline_node, literature_node, citation_node
+    from backend.agents.graph import outline_node, literature_node
     from backend.agents.evidence_agent import evidence_agent
     from backend.agents.compose_agent import compose_agent
     from backend.agents.validate_agent import validate_agent
-    from backend.services.planner_service import planner_service
     from backend.services.proposal_service import proposal_service
-    from backend.services.credit_service import (
-        deduct_checkpoint,
-        refund_unspent,
-        get_credit_balance,
-    )
-    from backend.services.ai_use_logger import ai_use_logger
-    from backend.services.llm_service import llm_service
-    from backend.config import settings
+    from backend.services.mvp_quota_service import consume_mvp_quota, MVP_QUOTA_MESSAGE
     import backend.services.project_service as project_service
 except ImportError:
     from database import AsyncSessionLocal
@@ -44,20 +36,12 @@ except ImportError:
     from models.selected_paper import SelectedPaper
     from models.cached_paper import CachedPaper
     from models.draft_document import DraftDocument
-    from agents.graph import outline_node, literature_node, citation_node
+    from agents.graph import outline_node, literature_node
     from agents.evidence_agent import evidence_agent
     from agents.compose_agent import compose_agent
     from agents.validate_agent import validate_agent
-    from services.planner_service import planner_service
     from services.proposal_service import proposal_service
-    from services.credit_service import (
-        deduct_checkpoint,
-        refund_unspent,
-        get_credit_balance,
-    )
-    from services.ai_use_logger import ai_use_logger
-    from services.llm_service import llm_service
-    from config import settings
+    from services.mvp_quota_service import consume_mvp_quota, MVP_QUOTA_MESSAGE
     import services.project_service as project_service
 
 logger = logging.getLogger(__name__)
@@ -67,11 +51,11 @@ logger = logging.getLogger(__name__)
 
 STAGE_CREDIT_MAP = {
     "inspect_context": 0,
-    "build_outline": settings.AGENT_AUTO_CHECKPOINT_COST_OUTLINE,
-    "research": settings.AGENT_AUTO_CHECKPOINT_COST_LITERATURE,
+    "build_outline": 1,
+    "research": 1,
     "extract_evidence": 1,
-    "compose": 2,
-    "validate": settings.AGENT_AUTO_CHECKPOINT_COST_CITATION,
+    "compose": 1,
+    "validate": 1,
     "build_proposal": 0,
 }
 
@@ -135,14 +119,6 @@ class OrchestratorService:
                 if not job:
                     return
                 if job.status != "cancelled":
-                    user = await cancel_db.get(User, user_id)
-                    estimated = job.estimated_credits or 0
-                    actual = job.actual_credits or 0
-                    refund_amount = max(0, estimated - actual)
-                    if refund_amount > 0 and user:
-                        await refund_unspent(
-                            cancel_db, user, refund_amount, reason=f"Job cancelled: {job_id}"
-                        )
                     job.status = "cancelled"
                     job.completed_at = datetime.now(timezone.utc)
                     job.error = "Cancelled by user"
@@ -205,22 +181,20 @@ class OrchestratorService:
                 stage.started_at = datetime.now(timezone.utc)
                 await db.commit()
 
-                # Deduct credits for this stage
+                # Reserve 1 MVP quota unit for this AI stage
                 cost = STAGE_CREDIT_MAP.get(stage.stage_type, 1)
                 if cost > 0:
-                    deducted = await deduct_checkpoint(
-                        db, user, f"Agent stage: {stage.stage_type}", cost
-                    )
+                    deducted = await consume_mvp_quota(db, user, cost)
                     if not deducted:
                         stage.status = "failed"
-                        stage.error = "Số dư không đủ"
+                        stage.error = MVP_QUOTA_MESSAGE
                         job.status = "failed"
-                        job.error = f"Số dư không đủ cho stage: {stage.stage_type}"
+                        job.error = MVP_QUOTA_MESSAGE
                         job.completed_at = datetime.now(timezone.utc)
                         await db.commit()
                         return
 
-                    stage.credits_charged = cost
+                    stage.credits_charged = 0
                     total_charged += cost
 
                 # Execute stage with retry
@@ -281,7 +255,7 @@ class OrchestratorService:
                 job.result = agent_state.get("result") or agent_state.get("ai_response")
                 job.status = "completed"
 
-            job.actual_credits = total_charged
+            job.actual_credits = 0
             job.completed_at = datetime.now(timezone.utc)
             await db.commit()
 
@@ -293,14 +267,6 @@ class OrchestratorService:
             job.status = "failed"
             job.error = str(exc)
             job.completed_at = datetime.now(timezone.utc)
-
-            # Refund unspent credits
-            estimated = job.estimated_credits or 0
-            unspent = estimated - total_charged
-            if unspent > 0:
-                await refund_unspent(
-                    db, user, unspent, reason=f"Job failed: {exc}"
-                )
             await db.commit()
 
         finally:
@@ -362,6 +328,14 @@ class OrchestratorService:
                 else:
                     state["draft_content"] = str(doc_rec.content)
 
+                try:
+                    from backend.services.semantic_tree_service import semantic_tree_service
+                    state["semantic_tree"] = semantic_tree_service.parse_document(
+                        doc_rec.content, root_title=project.topic or ""
+                    )
+                except Exception as e:
+                    logger.warning("Failed to parse semantic tree in orchestrator: %s", e)
+
             # Load selected papers
             sel_stmt = (
                 select(SelectedPaper)
@@ -385,12 +359,18 @@ class OrchestratorService:
                 })
             state["selected_papers"] = papers_payload
 
+        # Extract target_section_id if provided
+        if job.context_snapshot and isinstance(job.context_snapshot, dict):
+            if job.context_snapshot.get("target_section_id"):
+                state["target_section_id"] = job.context_snapshot["target_section_id"]
+
         # Save context snapshot
         job.context_snapshot = {
             "topic": state.get("topic"),
             "has_outline": bool(state.get("outline")),
             "has_draft": bool(state.get("draft_content")),
             "papers_count": len(state.get("selected_papers", [])),
+            "target_section_id": state.get("target_section_id"),
         }
         await db.commit()
 
@@ -509,6 +489,8 @@ class OrchestratorService:
             "language": state.get("language", "vi"),
             "prompt": state.get("prompt", ""),
             "current_draft": state.get("draft_content", ""),
+            "semantic_tree": state.get("semantic_tree"),
+            "target_section_id": state.get("target_section_id"),
         }
         res = await compose_agent.run(input_data)
         if res.get("status") == "success":
@@ -576,12 +558,14 @@ class OrchestratorService:
                 if w not in warnings:
                     warnings.append(w)
 
+        target_section_id = state.get("target_section_id")
         proposal_data = await proposal_service.build_proposal_async(
             job_id=job.id,
             composed_content=composed,
             current_content=current_content,
             current_version=current_version,
             target_type="document",
+            target_section_id=target_section_id,
             source_refs=source_refs,
             warnings=warnings,
         )
@@ -590,6 +574,19 @@ class OrchestratorService:
 
         # Update DraftDocument with the tracked markup so editor shows it immediately
         tracked_html = proposal_data.get("tracked_html") or composed
+
+        # Populate job.result with diff_preview for Stage 1 Chat preview
+        job.result = {
+            "status": "success",
+            "composed_content": composed,
+            "diff_preview": {
+                "original_text": current_content,
+                "proposed_text": composed,
+                "tracked_html": tracked_html,
+                "target_section_id": target_section_id,
+                "summary": proposal_data.get("summary"),
+            },
+        }
         stmt = (
             select(DraftDocument)
             .where(DraftDocument.project_id == job.project_id)
@@ -655,16 +652,6 @@ class OrchestratorService:
             logger.info("Cancelling active asyncio background task for job %s", job_id)
             running_task.cancel()
 
-        # Calculate refund
-        estimated = job.estimated_credits or 0
-        actual = job.actual_credits or 0
-        refund_amount = max(0, estimated - actual)
-
-        if refund_amount > 0:
-            await refund_unspent(
-                db, user, refund_amount, reason=f"Job cancelled: {job_id}"
-            )
-
         job.status = "cancelled"
         job.completed_at = datetime.now(timezone.utc)
         job.error = "Cancelled by user"
@@ -679,7 +666,7 @@ class OrchestratorService:
         return {
             "job_id": job_id,
             "status": "cancelled",
-            "credits_refunded": refund_amount,
+            "credits_refunded": 0,
         }
 
 

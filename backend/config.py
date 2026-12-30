@@ -77,9 +77,9 @@ class Settings(BaseSettings):
     # Agent Auto Mode & Pipeline Settings
     ENABLE_AGENT_AUTO_MODE: bool = True
     AGENT_AUTO_MODE_DISCLAIMER_REQUIRED: bool = True
-    AGENT_AUTO_CHECKPOINT_COST_OUTLINE: int = 2
-    AGENT_AUTO_CHECKPOINT_COST_LITERATURE: int = 2
-    AGENT_AUTO_CHECKPOINT_COST_CITATION: int = 2
+
+    # MVP beta quota (internal usage units; billing/credits are disabled)
+    MVP_USAGE_LIMIT: int = 50
 
     model_config = SettingsConfigDict(
         env_file=[".env", "backend/.env", str(BASE_DIR / ".env")],

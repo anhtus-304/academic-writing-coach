@@ -77,12 +77,16 @@ def test_health(client):
 
 def test_credits_balance(client, auth):
     r = client.get("/api/v1/credits/balance", headers=auth["headers"])
-    assert r.status_code == 200
-    assert r.json()["balance"] == 10
+    assert r.status_code == 404
+
+    me = client.get("/api/v1/auth/me", headers=auth["headers"])
+    assert me.status_code == 200
+    assert me.json()["mvp_usage_count"] == 0
+    assert me.json()["mvp_usage_limit"] == 50
 
 
 def test_search_deducts_credit_and_caches(client, auth):
-    # Fresh search: 3 papers, deducts 1 credit.
+    # Fresh search: consumes 1 beta quota unit.
     r = _search(client, auth, "academic writing")
     assert r.status_code == 200
     fresh = r.json()
@@ -90,18 +94,18 @@ def test_search_deducts_credit_and_caches(client, auth):
     assert len(fresh["papers"]) > 0
     assert fresh["papers"][0]["summary"]
 
-    r = client.get("/api/v1/credits/balance", headers=auth["headers"])
-    assert r.json()["balance"] == 9
+    me = client.get("/api/v1/auth/me", headers=auth["headers"])
+    assert me.json()["mvp_usage_count"] == 1
 
-    # Same query again: served from cache, no credit change.
+    # Same query again: served from cache, 0 quota consumed.
     r = _search(client, auth, "academic writing")
     assert r.status_code == 200
     cached = r.json()
     assert cached["cached"] is True
     assert cached["papers"][0]["id"] == fresh["papers"][0]["id"]
 
-    r = client.get("/api/v1/credits/balance", headers=auth["headers"])
-    assert r.json()["balance"] == 9
+    me = client.get("/api/v1/auth/me", headers=auth["headers"])
+    assert me.json()["mvp_usage_count"] == 1
 
 
 def test_search_filters(client, auth):
@@ -129,12 +133,22 @@ def test_search_insufficient_credits_402(client, auth):
     async def _drain():
         async with AsyncSessionLocal() as db:
             user = await db.get(User, auth["user"].id)
-            user.credit_balance = 0
-            db.add(CreditTransaction(user_id=user.id, amount=-10,
-                                     balance_after=0, transaction_type="usage"))
+            user.mvp_usage_count = 50
             await db.commit()
     import asyncio
     asyncio.run(_drain())
 
     r = _search(client, auth, "no budget")
-    assert r.status_code == 402
+    assert r.status_code == 429
+    assert "beta" in r.json()["detail"].lower()
+
+    # Per-user limit override allows continuing beyond 50
+    async def _grant_more():
+        async with AsyncSessionLocal() as db:
+            user = await db.get(User, auth["user"].id)
+            user.mvp_usage_limit = 60
+            await db.commit()
+    asyncio.run(_grant_more())
+
+    r_ok = _search(client, auth, "granted extra quota")
+    assert r_ok.status_code == 200

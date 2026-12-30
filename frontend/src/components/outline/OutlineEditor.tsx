@@ -104,41 +104,41 @@ function addChildNode(nodes: OutlineNode[], parentId: string): OutlineNode[] {
 }
 
 /**
- * Sinh chuỗi HTML Mục Lục chuẩn học thuật sử dụng bảng hai cột và đường kẻ chấm (dot leaders)
- * tương thích hoàn hảo với schema ProseMirror/Tiptap
+ * Sinh chuỗi HTML Mục Lục chuẩn học thuật dạng văn bản có cấu trúc và định dạng (paragraphs & headings),
+ * không sử dụng thẻ <table> để tránh ProseMirror biến thành bảng tính tương tác.
  */
 export function generateTableOfContentsHtml(nodes: OutlineNode[]): string {
   if (!nodes || nodes.length === 0) return "";
 
   let estimatedPage = 1;
-  let rowsHtml = "";
+  let itemsHtml = "";
 
   function traverse(list: OutlineNode[], prefix = "") {
     list.forEach((node, index) => {
       const currentNumber = prefix ? `${prefix}.${index + 1}` : `${index + 1}`;
       const isTopLevel = !prefix;
-      const indentPx = prefix ? prefix.split(".").length * 16 : 0;
+      const depth = prefix ? prefix.split(".").length : 0;
       const pageNum = estimatedPage;
       estimatedPage += isTopLevel ? 3 : 1;
 
-      const titleStyle = `margin: 0; padding-left: ${indentPx}px; ${
-        isTopLevel ? "font-weight: bold; font-size: 13pt;" : "font-weight: normal; font-size: 12pt;"
-      }`;
+      // Thụt đầu dòng chuẩn học thuật bằng khoảng trắng không ngắt dòng
+      const indent = "&nbsp;".repeat(depth * 4);
+      const displayTitle = `${currentNumber}. ${node.title}`;
 
-      rowsHtml += `
-        <tr>
-          <td style="border: none; border-bottom: 1px dotted #9ca3af; padding: 5px 8px; vertical-align: bottom;">
-            <p style="${titleStyle}">
-              ${isTopLevel ? `<strong>${currentNumber}. ${node.title}</strong>` : `${currentNumber}. ${node.title}`}
-            </p>
-          </td>
-          <td style="border: none; border-bottom: 1px dotted #9ca3af; padding: 5px 8px; text-align: right; width: 70px; vertical-align: bottom; font-family: monospace;">
-            <p style="margin: 0; text-align: right; font-weight: ${isTopLevel ? "bold" : "normal"};">
-              ${pageNum}
-            </p>
-          </td>
-        </tr>
-      `;
+      // Tính toán độ dài chuỗi chấm (dot leaders) đều đặn theo chiều rộng trang
+      const approxLen = displayTitle.length + depth * 3;
+      const dotCount = Math.max(6, Math.min(48, Math.floor(65 - approxLen)));
+      const dotLeader = " " + ". ".repeat(dotCount).trim() + " ";
+
+      const itemStyle = isTopLevel
+        ? "margin-top: 10px; margin-bottom: 4px; font-size: 13pt; line-height: 1.6;"
+        : "margin-top: 3px; margin-bottom: 3px; font-size: 12pt; line-height: 1.5;";
+
+      if (isTopLevel) {
+        itemsHtml += `    <p style="${itemStyle}">${indent}<strong>${displayTitle}</strong> <span style="color: #6b7280;">${dotLeader}</span> <strong>Trang ${pageNum}</strong></p>\n`;
+      } else {
+        itemsHtml += `    <p style="${itemStyle}">${indent}${displayTitle} <span style="color: #9ca3af;">${dotLeader}</span> Trang ${pageNum}</p>\n`;
+      }
 
       if (node.children && node.children.length > 0) {
         traverse(node.children, currentNumber);
@@ -149,24 +149,11 @@ export function generateTableOfContentsHtml(nodes: OutlineNode[]): string {
   traverse(nodes);
 
   return `
-    <h2 style="text-align: center; margin-top: 24px; margin-bottom: 12px; font-weight: bold; letter-spacing: 0.5px;">
+    <h2 style="text-align: center; margin-top: 24px; margin-bottom: 16px; font-weight: bold; letter-spacing: 0.5px;">
       MỤC LỤC
     </h2>
-    <table class="academic-toc-table" style="width: 100%; border-collapse: collapse; margin: 12px 0 24px 0;">
-      <thead>
-        <tr>
-          <th style="border: none; border-bottom: 2px solid #1f2937; padding: 6px 8px; text-align: left; font-size: 11pt; font-weight: bold;">
-            <p style="margin: 0;"><strong>NỘI DUNG</strong></p>
-          </th>
-          <th style="border: none; border-bottom: 2px solid #1f2937; padding: 6px 8px; text-align: right; width: 70px; font-size: 11pt; font-weight: bold;">
-            <p style="margin: 0; text-align: right;"><strong>TRANG</strong></p>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml}
-      </tbody>
-    </table>
+    <div class="academic-toc-section" style="margin: 16px 0 24px 0;">
+${itemsHtml}    </div>
     <p></p>
   `;
 }
@@ -212,13 +199,13 @@ export function OutlineEditor({
   };
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-lg border border-gray-200 overflow-hidden shadow-xs">
+    <div className="flex flex-col h-full bg-white rounded-md border border-slate-200 overflow-hidden">
       {/* Header Bar */}
-      <div className="p-3 border-b border-gray-100 bg-gray-50/70 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-gray-800">
-          <Bookmark className="w-3.5 h-3.5 text-purple-600" />
+      <div className="p-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+          <Bookmark className="w-3.5 h-3.5 text-slate-900" />
           <span>{title}</span>
-          <span className="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.2 rounded-full font-normal">
+          <span className="text-[10px] bg-slate-100 text-slate-800 border border-slate-200 px-1.5 py-0.5 rounded-md font-normal">
             {normalizedOutline.length} mục
           </span>
         </div>
@@ -229,7 +216,7 @@ export function OutlineEditor({
               type="button"
               onClick={handleInsertToc}
               title="Chèn toàn bộ cây Mục Lục vào vị trí con trỏ trong bài viết"
-              className="inline-flex items-center gap-1 text-[11px] font-medium bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-2 py-1 rounded transition active:scale-95"
+              className="inline-flex items-center gap-1 text-[11px] font-medium bg-white text-slate-800 hover:bg-slate-100 border border-slate-300 px-2 py-1 rounded-md transition active:scale-95"
             >
               <FileText className="w-3 h-3" />
               <span>Chèn Mục Lục</span>
@@ -338,7 +325,7 @@ function OutlineItem({
     <div className="group/item text-xs select-none">
       <div
         className={cn(
-          "flex items-center gap-1.5 py-1.5 px-2 rounded-md transition-colors hover:bg-purple-50/60",
+          "flex items-center gap-1.5 py-1.5 px-2 rounded-md transition-colors hover:bg-slate-100",
           isTopLevel ? "font-semibold text-gray-900" : "text-gray-700 font-normal"
         )}
         style={{ paddingLeft: `${Math.max(6, depth * 12 + 6)}px` }}
@@ -367,7 +354,7 @@ function OutlineItem({
         <span
           className={cn(
             "font-mono text-[11px] shrink-0",
-            isTopLevel ? "text-purple-700 font-bold" : "text-gray-500"
+            isTopLevel ? "text-slate-900 font-bold" : "text-gray-500"
           )}
         >
           {currentNumber}.
@@ -385,7 +372,7 @@ function OutlineItem({
                 if (e.key === "Escape") handleCancelEdit();
               }}
               autoFocus
-              className="flex-1 bg-white border border-purple-400 rounded px-1.5 py-0.5 text-xs text-gray-900 outline-none focus:ring-1 focus:ring-purple-500"
+              className="flex-1 bg-white border border-slate-400 rounded px-1.5 py-0.5 text-xs text-gray-900 outline-none focus:ring-1 focus:ring-slate-500"
             />
             <button
               type="button"
@@ -409,7 +396,7 @@ function OutlineItem({
             onClick={() => onNavigate?.(node.title)}
             onDoubleClick={() => setIsEditing(true)}
             title="Nhấp để cuộn tới tiêu đề trong bài viết; Nhấp đúp để sửa"
-            className="flex-1 truncate cursor-pointer hover:text-purple-700 hover:underline transition"
+            className="flex-1 truncate cursor-pointer hover:text-slate-900 hover:underline transition"
           >
             {node.title}
           </span>
@@ -421,7 +408,7 @@ function OutlineItem({
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="p-1 text-gray-400 hover:text-purple-600 hover:bg-purple-100/50 rounded transition"
+              className="p-1 text-gray-400 hover:text-slate-900 hover:bg-slate-200 rounded transition"
               title="Đổi tên"
             >
               <Edit2 className="w-3 h-3" />
@@ -429,7 +416,7 @@ function OutlineItem({
             <button
               type="button"
               onClick={() => onAddChild(node.id)}
-              className="p-1 text-gray-400 hover:text-purple-600 hover:bg-purple-100/50 rounded transition"
+              className="p-1 text-gray-400 hover:text-slate-900 hover:bg-slate-200 rounded transition"
               title="Thêm mục con"
             >
               <Plus className="w-3 h-3" />

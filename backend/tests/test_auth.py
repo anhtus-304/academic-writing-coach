@@ -19,7 +19,9 @@ async def test_dev_login_issues_token_and_cookie(client):
     assert payload["token_type"] == "bearer"
     assert payload["access_token"]
     assert payload["user"]["email"] == email
-    assert payload["user"]["credits"] > 0
+    assert payload["user"]["credits"] == 0
+    assert payload["user"]["mvp_usage_count"] == 0
+    assert payload["user"]["mvp_usage_limit"] == 50
     assert "access_token" in res.cookies
 
     token = payload["access_token"]

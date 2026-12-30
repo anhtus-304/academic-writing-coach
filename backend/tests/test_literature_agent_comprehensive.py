@@ -155,7 +155,7 @@ async def test_ai_use_logger_log_ai_usage_with_db_session():
     assert log_entry is not None
     assert log_entry.agent_name == "TestAgent"
     assert log_entry.tokens_used == 1500
-    assert log_entry.credits_charged == 2
+    assert log_entry.credits_charged == 0
     assert log_entry.user_id == "usr_test_123"
     assert log_entry.project_id == "prj_test_456"
     assert log_entry.duration_ms == 450
@@ -179,7 +179,7 @@ async def test_ai_use_logger_custom_credits_and_anonymous_user():
     )
 
     assert log_entry.user_id == "system_anonymous"
-    assert log_entry.credits_charged == 5
+    assert log_entry.credits_charged == 0
 
 
 @pytest.mark.asyncio

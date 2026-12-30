@@ -11,10 +11,12 @@ from typing import Any, Dict, List, Optional
 
 try:
     from backend.agents.base_agent import BaseAgent
-    from backend.services.llm_service import LLMService, llm_service
+    from backend.services.llm_service import LLMService
+    from backend.services.semantic_tree_service import semantic_tree_service
 except ImportError:
     from agents.base_agent import BaseAgent
-    from services.llm_service import LLMService, llm_service
+    from services.llm_service import LLMService
+    from services.semantic_tree_service import semantic_tree_service
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +112,8 @@ class ComposeAgent(BaseAgent):
     async def run(self, input_data: Dict[str, Any]) -> Dict[str, Any]:
         """Run content composition.
 
-        Input: section, evidence_bundle, citation_style, word_budget, topic, current_draft
+        Input: section, evidence_bundle, citation_style, word_budget, topic, current_draft,
+               semantic_tree, target_section_id
         Output: composed_content with source_refs, word_count, unverified_claims
         """
         return await self.compose_section(
@@ -122,6 +125,8 @@ class ComposeAgent(BaseAgent):
             language=input_data.get("language", "vi"),
             prompt=input_data.get("prompt", ""),
             current_draft=input_data.get("current_draft", ""),
+            semantic_tree=input_data.get("semantic_tree"),
+            target_section_id=input_data.get("target_section_id"),
         )
 
     async def compose_section(
@@ -134,8 +139,10 @@ class ComposeAgent(BaseAgent):
         language: str = "vi",
         prompt: str = "",
         current_draft: str = "",
+        semantic_tree: Optional[Dict[str, Any]] = None,
+        target_section_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Compose academic text synthesizing outline, current draft, and evidence bundle."""
+        """Compose academic text synthesizing outline, semantic tree, current draft, and evidence bundle."""
 
         # Format outline details including chapters, subsections, and key points
         outline_repr = ""
@@ -242,6 +249,23 @@ class ComposeAgent(BaseAgent):
             word_budget=word_budget,
         )
 
+        semantic_tree_block = ""
+        target_section_info = ""
+        if semantic_tree:
+            tree_outline = semantic_tree_service.format_tree_as_markdown_outline(semantic_tree)
+            semantic_tree_block = f"CÂY NGỮ NGHĨA VĂN BẢN HIỆN TẠI (SEMANTIC TREE):\n{tree_outline}\n\n"
+
+            if target_section_id:
+                target_node = semantic_tree_service.find_section(semantic_tree, target_section_id)
+                if target_node:
+                    target_section_info = (
+                        f"MỤC TIÊU CẦN THỰC HIỆN CỤ THỂ:\n"
+                        f"- Mã mục (Section ID): {target_section_id}\n"
+                        f"- Tiêu đề mục: {target_node.get('title')}\n"
+                        f"- Cấp độ đề mục: H{target_node.get('level', 2)}\n"
+                        f"- Yêu cầu: CHỈ soạn thảo/chỉnh sửa nội dung cho đúng mục này. Đảm bảo cấu trúc đầu ra khớp với mục tiêu để hệ thống cập nhật chính xác vào cây ngữ nghĩa.\n\n"
+                    )
+
         draft_context_block = ""
         if current_draft and current_draft.strip():
             draft_clean = current_draft.strip()
@@ -256,7 +280,9 @@ class ComposeAgent(BaseAgent):
         user_prompt = (
             f"Chủ đề tổng thể: {topic}\n"
             f"Yêu cầu cụ thể từ người dùng: {prompt or 'Soạn thảo nội dung học thuật chuẩn mực theo dàn ý.'}\n\n"
+            f"{target_section_info}"
             f"CẤU TRÚC DÀN Ý BẮT BUỘC:\n{outline_repr}\n\n"
+            f"{semantic_tree_block}"
             f"{draft_context_block}"
             f"Gói bằng chứng tài liệu hỗ trợ:\n{evidence_text}\n\n"
             f"Hãy soạn thảo nội dung hoàn chỉnh theo đúng cấu trúc Dàn ý và định dạng Semantic HTML."

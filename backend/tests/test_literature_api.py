@@ -38,7 +38,7 @@ async def _search(client, headers, project_id, query="academic writing", filters
 
 
 async def test_search_returns_papers_and_deducts_one_credit(client, project, auth_headers):
-    balance_before = (await client.get("/api/v1/credits/balance", headers=auth_headers)).json()["balance"]
+    usage_before = (await client.get("/api/v1/auth/me", headers=auth_headers)).json()["mvp_usage_count"]
 
     res = await _search(client, auth_headers, project.id)
     assert res.status_code == 200, res.text
@@ -50,14 +50,14 @@ async def test_search_returns_papers_and_deducts_one_credit(client, project, aut
     assert body["expanded_queries"] == ["academic writing"]
     assert body["papers"][0]["summary"]
 
-    balance_after = (await client.get("/api/v1/credits/balance", headers=auth_headers)).json()["balance"]
-    assert balance_after == balance_before - 1
+    usage_after = (await client.get("/api/v1/auth/me", headers=auth_headers)).json()["mvp_usage_count"]
+    assert usage_after == usage_before + 1
 
 
 async def test_second_search_hits_cache_and_costs_nothing(client, project, auth_headers):
     first = await _search(client, auth_headers, project.id, query="citation agent")
     assert first.status_code == 200
-    balance_after_first = (await client.get("/api/v1/credits/balance", headers=auth_headers)).json()["balance"]
+    usage_after_first = (await client.get("/api/v1/auth/me", headers=auth_headers)).json()["mvp_usage_count"]
 
     second = await _search(client, auth_headers, project.id, query="citation agent")
     assert second.status_code == 200
@@ -67,8 +67,8 @@ async def test_second_search_hits_cache_and_costs_nothing(client, project, auth_
     assert cached_body["search_session_id"] == first.json()["search_session_id"]
     assert [p["id"] for p in cached_body["papers"]] == [p["id"] for p in first.json()["papers"]]
 
-    balance_after_second = (await client.get("/api/v1/credits/balance", headers=auth_headers)).json()["balance"]
-    assert balance_after_second == balance_after_first
+    usage_after_second = (await client.get("/api/v1/auth/me", headers=auth_headers)).json()["mvp_usage_count"]
+    assert usage_after_second == usage_after_first
 
 
 async def test_expired_cache_forces_new_search(client, project, auth_headers, db_session):
@@ -102,11 +102,12 @@ async def test_search_source_filter(client, project, auth_headers):
 async def test_search_without_credits_returns_402(client):
     from security import create_access_token
 
-    user, project = await create_user_with_project(credit_balance=0)
+    user, project = await create_user_with_project(mvp_usage_count=50)
     headers = {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
 
-    res = await _search(client, headers, project.id, query="no credits")
-    assert res.status_code == 402
+    res = await _search(client, headers, project.id, query="no quota")
+    assert res.status_code == 429
+    assert "beta" in res.json()["detail"].lower()
 
 
 async def test_search_requires_auth_and_valid_project(client, auth_headers, project):

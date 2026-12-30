@@ -11,11 +11,9 @@ from typing import Any, Dict, List, Optional
 try:
     from backend.services.llm_service import llm_service
     from backend.schemas.agent_job_schemas import StagePlanItem
-    from backend.config import settings
 except ImportError:
     from services.llm_service import llm_service
     from schemas.agent_job_schemas import StagePlanItem
-    from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -23,11 +21,11 @@ logger = logging.getLogger(__name__)
 
 STAGE_COSTS: Dict[str, int] = {
     "inspect_context": 0,
-    "build_outline": settings.AGENT_AUTO_CHECKPOINT_COST_OUTLINE,
-    "research": settings.AGENT_AUTO_CHECKPOINT_COST_LITERATURE,
+    "build_outline": 1,
+    "research": 1,
     "extract_evidence": 1,
-    "compose": 2,
-    "validate": settings.AGENT_AUTO_CHECKPOINT_COST_CITATION,
+    "compose": 1,
+    "validate": 1,
     "build_proposal": 0,
 }
 
